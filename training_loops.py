@@ -4,8 +4,21 @@ import torch.optim as optim
 import numpy as np
 
 from cnn_model import SimpleCNN
+from resnet18_model import ResNet18Classifier
+from resnet50_model import ResNet50Classifier
 from rl_agent import RLAgent
 from utils import normalize_state
+
+DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+torch.backends.cudnn.benchmark = True
+
+
+def build_model(model_name, num_classes):
+    if model_name == 'resnet18':
+        return ResNet18Classifier(num_classes=num_classes)
+    if model_name == 'resnet50':
+        return ResNet50Classifier(num_classes=num_classes)
+    return SimpleCNN(num_classes=num_classes)
 
 # --- Standard Training and Evaluation Functions ---
 
@@ -15,6 +28,8 @@ def train_epoch(model, loader, optimizer, criterion):
     correct = 0
     total = 0
     for i, (inputs, labels) in enumerate(loader):
+        inputs = inputs.to(DEVICE, non_blocking=True)
+        labels = labels.to(DEVICE, non_blocking=True)
         optimizer.zero_grad()
         outputs = model(inputs)
         loss = criterion(outputs, labels)
@@ -37,6 +52,8 @@ def evaluate_epoch(model, loader, criterion):
     total = 0
     with torch.no_grad():
         for inputs, labels in loader:
+            inputs = inputs.to(DEVICE, non_blocking=True)
+            labels = labels.to(DEVICE, non_blocking=True)
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             running_loss += loss.item()
@@ -67,18 +84,19 @@ def reset_weights(m):
 
 # --- Main RL Training Loop ---
 
-def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs):
+def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs, model_name='simple_cnn', num_classes=10):
     state_dim = 6
     action_dim = 3
     action_map = {0: 0.8, 1: 1.0, 2: 1.2}
     base_lr = 1e-3
 
-    cnn = SimpleCNN()
-    agent = RLAgent(state_dim, action_dim)
+    cnn = build_model(model_name, num_classes).to(DEVICE)
+    agent = RLAgent(state_dim, action_dim, device=DEVICE)
     optimizer = optim.Adam(cnn.parameters(), lr=base_lr)
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss().to(DEVICE)
 
     for episode in range(num_episodes):
+        print(f'using : {model_name} model')
         print(f'\n--- Starting Episode {episode + 1}/{num_episodes} ---')
         cnn.apply(reset_weights)
         current_lr = base_lr
@@ -87,7 +105,7 @@ def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs):
         prev_val_loss, prev_train_loss = 1.0, 1.0
         val_loss, val_acc = evaluate_epoch(cnn, val_loader, criterion)
         state_raw = [0, val_loss, val_acc, current_lr, 0, 0]
-        state = normalize_state(state_raw, num_epochs)
+        state = normalize_state(state_raw, num_epochs, device=DEVICE)
 
         for epoch in range(num_epochs):
             # 1. Agent selects LR multiplier
@@ -105,12 +123,12 @@ def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs):
 
             # 4. Calculate reward & next_state
             reward_val = calculate_reward(prev_val_loss, val_loss, prev_train_loss, train_loss)
-            reward = torch.tensor([reward_val], dtype=torch.float)
+            reward = torch.tensor([reward_val], dtype=torch.float, device=DEVICE)
 
             val_loss_delta = prev_val_loss - val_loss
             delta_loss = train_loss - val_loss
             next_state_raw = [epoch + 1, val_loss, val_acc, new_lr, val_loss_delta, delta_loss]
-            next_state = normalize_state(next_state_raw, num_epochs)
+            next_state = normalize_state(next_state_raw, num_epochs, device=DEVICE)
 
             # 5. Store experience and learn
             agent.memory.push(state, action_tensor, reward, next_state)
@@ -129,11 +147,12 @@ def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs):
 
 # --- Baseline Training Loop ---
 
-def run_baseline_experiment(train_loader, val_loader, scheduler_type, num_epochs):
+def run_baseline_experiment(train_loader, val_loader, scheduler_type, num_epochs, model_name='simple_cnn', num_classes=10):
+    print(f'using : {model_name} model')
     print(f'\n--- Running Baseline: {scheduler_type} ---')
-    cnn = SimpleCNN()
+    cnn = build_model(model_name, num_classes).to(DEVICE)
     optimizer = optim.Adam(cnn.parameters(), lr=1e-3)
-    criterion = nn.CrossEntropyLoss()
+    criterion = nn.CrossEntropyLoss().to(DEVICE)
 
     if scheduler_type == 'steplr':
         scheduler = optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.5)

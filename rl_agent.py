@@ -36,7 +36,7 @@ class ReplayBuffer:
         return len(self.memory)
 
 class RLAgent:
-    def __init__(self, state_dim, action_dim, replay_capacity=10000, batch_size=128, gamma=0.99, eps_start=0.9, eps_end=0.05, eps_decay=1000):
+    def __init__(self, state_dim, action_dim, replay_capacity=10000, batch_size=128, gamma=0.99, eps_start=0.9, eps_end=0.05, eps_decay=1000, device=None):
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.batch_size = batch_size
@@ -45,9 +45,10 @@ class RLAgent:
         self.eps_end = eps_end
         self.eps_decay = eps_decay
         self.steps_done = 0
+        self.device = device if device is not None else torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
-        self.policy_net = QNetwork(state_dim, action_dim)
-        self.target_net = QNetwork(state_dim, action_dim)
+        self.policy_net = QNetwork(state_dim, action_dim).to(self.device)
+        self.target_net = QNetwork(state_dim, action_dim).to(self.device)
         self.target_net.load_state_dict(self.policy_net.state_dict())
         self.target_net.eval()
 
@@ -58,11 +59,12 @@ class RLAgent:
         eps_threshold = self.eps_end + (self.eps_start - self.eps_end) * \
             np.exp(-1. * self.steps_done / self.eps_decay)
         self.steps_done += 1
+        state = state.to(self.device)
         if random.random() > eps_threshold:
             with torch.no_grad():
                 return self.policy_net(state).max(1)[1].view(1, 1)
         else:
-            return torch.tensor([[random.randrange(self.action_dim)]], dtype=torch.long)
+            return torch.tensor([[random.randrange(self.action_dim)]], dtype=torch.long, device=self.device)
 
     def learn(self):
         if len(self.memory) < self.batch_size:
@@ -70,7 +72,7 @@ class RLAgent:
         transitions = self.memory.sample(self.batch_size)
         batch = Transition(*zip(*transitions))
 
-        non_final_mask = torch.tensor(tuple(map(lambda s: s is not None, batch.next_state)), dtype=torch.bool)
+        non_final_mask = torch.tensor(tuple(map(lambda s: s is not None, batch.next_state)), dtype=torch.bool, device=self.device)
         non_final_next_states = torch.cat([s for s in batch.next_state if s is not None])
 
         state_batch = torch.cat(batch.state)
@@ -79,7 +81,7 @@ class RLAgent:
 
         state_action_values = self.policy_net(state_batch).gather(1, action_batch)
 
-        next_state_values = torch.zeros(self.batch_size)
+        next_state_values = torch.zeros(self.batch_size, device=self.device)
         next_state_values[non_final_mask] = self.target_net(non_final_next_states).max(1)[0].detach()
 
         expected_state_action_values = (next_state_values * self.gamma) + reward_batch
