@@ -1,7 +1,11 @@
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.optim as optim
-import numpy as np
+from tqdm.auto import tqdm
 
 from cnn_model import SimpleCNN
 from resnet18_model import ResNet18Classifier
@@ -11,6 +15,25 @@ from utils import normalize_state
 
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 torch.backends.cudnn.benchmark = True
+RESULTS_DIR = Path('results')
+RESULTS_DIR.mkdir(exist_ok=True)
+WEIGHT_DECAY = 1e-4
+LABEL_SMOOTHING = 0.1
+
+
+def save_metric_plot(x_axis, series, labels, title, ylabel, file_name):
+    plt.figure()
+    for values, label in zip(series, labels):
+        plt.plot(x_axis, values, label=label)
+    plt.xlabel('Epoch')
+    plt.ylabel(ylabel)
+    plt.title(title)
+    if len(labels) > 1:
+        plt.legend()
+    plt.grid(True, linestyle='--', alpha=0.3)
+    plt.tight_layout()
+    plt.savefig(RESULTS_DIR / file_name)
+    plt.close()
 
 
 def build_model(model_name, num_classes):
@@ -79,8 +102,13 @@ def calculate_reward(prev_val_loss, current_val_loss, prev_train_loss, current_t
     return np.clip(reward, -1.0, 1.0)
 
 def reset_weights(m):
-    if isinstance(m, nn.Conv2d) or isinstance(m, nn.Linear):
+    if isinstance(m, (nn.Conv2d, nn.Linear)):
         m.reset_parameters()
+    elif isinstance(m, (nn.BatchNorm1d, nn.BatchNorm2d)):
+        m.reset_running_stats()
+        if m.affine:
+            nn.init.ones_(m.weight)
+            nn.init.zeros_(m.bias)
 
 # --- Main RL Training Loop ---
 
@@ -92,8 +120,8 @@ def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs, model_
 
     cnn = build_model(model_name, num_classes).to(DEVICE)
     agent = RLAgent(state_dim, action_dim, device=DEVICE)
-    optimizer = optim.Adam(cnn.parameters(), lr=base_lr)
-    criterion = nn.CrossEntropyLoss().to(DEVICE)
+    optimizer = optim.Adam(cnn.parameters(), lr=base_lr, weight_decay=WEIGHT_DECAY)
+    criterion = nn.CrossEntropyLoss(label_smoothing=LABEL_SMOOTHING).to(DEVICE)
 
     for episode in range(num_episodes):
         print(f'using : {model_name} model')
@@ -106,8 +134,10 @@ def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs, model_
         val_loss, val_acc = evaluate_epoch(cnn, val_loader, criterion)
         state_raw = [0, val_loss, val_acc, current_lr, 0, 0]
         state = normalize_state(state_raw, num_epochs, device=DEVICE)
+        train_losses, val_losses, val_accs, rewards = [], [], [], []
 
-        for epoch in range(num_epochs):
+        progress_bar = tqdm(range(num_epochs), desc=f'Episode {episode + 1}/{num_episodes}', leave=False)
+        for epoch in progress_bar:
             # 1. Agent selects LR multiplier
             action_tensor = agent.act(state)
             action = action_tensor.item()
@@ -139,8 +169,48 @@ def run_rl_experiment(train_loader, val_loader, num_episodes, num_epochs, model_
             current_lr = new_lr
             prev_val_loss = val_loss
             prev_train_loss = train_loss
+            train_losses.append(train_loss)
+            val_losses.append(val_loss)
+            val_accs.append(val_acc)
+            rewards.append(reward_val)
 
-            print(f'Epoch {epoch+1:02d}: LR={new_lr:.6f} | Train Loss: {train_loss:.3f} | Val Loss: {val_loss:.3f} | Val Acc: {val_acc:.2f}% | Reward: {reward_val:.3f}')
+            progress_bar.set_postfix({
+                'epoch': f'{epoch + 1:02d}/{num_epochs}',
+                'lr': f'{new_lr:.2e}',
+                'train_loss': f'{train_loss:.3f}',
+                'val_loss': f'{val_loss:.3f}',
+                'val_acc': f'{val_acc:.2f}%',
+                'reward': f'{reward_val:.3f}'
+            })
+
+        progress_bar.close()
+
+        epoch_axis = list(range(1, len(train_losses) + 1))
+        episode_tag = f'rl_{model_name}_episode{episode + 1}'
+        save_metric_plot(
+            epoch_axis,
+            [train_losses, val_losses],
+            ['Train Loss', 'Val Loss'],
+            f'RL {model_name} Episode {episode + 1} Loss',
+            'Loss',
+            f'{episode_tag}_loss.png'
+        )
+        save_metric_plot(
+            epoch_axis,
+            [val_accs],
+            ['Val Accuracy'],
+            f'RL {model_name} Episode {episode + 1} Validation Accuracy',
+            'Accuracy (%)',
+            f'{episode_tag}_val_accuracy.png'
+        )
+        save_metric_plot(
+            epoch_axis,
+            [rewards],
+            ['Reward'],
+            f'RL {model_name} Episode {episode + 1} Reward',
+            'Reward',
+            f'{episode_tag}_reward.png'
+        )
 
         # Update target network every episode
         agent.update_target_net()
@@ -151,8 +221,8 @@ def run_baseline_experiment(train_loader, val_loader, scheduler_type, num_epochs
     print(f'using : {model_name} model')
     print(f'\n--- Running Baseline: {scheduler_type} ---')
     cnn = build_model(model_name, num_classes).to(DEVICE)
-    optimizer = optim.Adam(cnn.parameters(), lr=1e-3)
-    criterion = nn.CrossEntropyLoss().to(DEVICE)
+    optimizer = optim.Adam(cnn.parameters(), lr=1e-3, weight_decay=WEIGHT_DECAY)
+    criterion = nn.CrossEntropyLoss(label_smoothing=LABEL_SMOOTHING).to(DEVICE)
 
     if scheduler_type == 'steplr':
         scheduler = optim.lr_scheduler.StepLR(optimizer, step_size=10, gamma=0.5)
@@ -163,14 +233,46 @@ def run_baseline_experiment(train_loader, val_loader, scheduler_type, num_epochs
     else:
         scheduler = None
 
-    for epoch in range(num_epochs):
+    train_losses, val_losses, val_accs = [], [], []
+    progress_bar = tqdm(range(num_epochs), desc=f'Baseline {scheduler_type}', leave=False)
+    for epoch in progress_bar:
         current_lr = optimizer.param_groups[0]['lr']
         train_loss, train_acc = train_epoch(cnn, train_loader, optimizer, criterion)
         val_loss, val_acc = evaluate_epoch(cnn, val_loader, criterion)
+        train_losses.append(train_loss)
+        val_losses.append(val_loss)
+        val_accs.append(val_acc)
 
         if scheduler_type == 'plateau':
             scheduler.step(val_loss)
         elif scheduler is not None:
             scheduler.step()
 
-        print(f'Epoch {epoch+1:02d}: LR={current_lr:.6f} | Train Loss: {train_loss:.3f} | Val Loss: {val_loss:.3f} | Val Acc: {val_acc:.2f}%')
+        progress_bar.set_postfix({
+            'epoch': f'{epoch + 1:02d}/{num_epochs}',
+            'lr': f'{current_lr:.2e}',
+            'train_loss': f'{train_loss:.3f}',
+            'val_loss': f'{val_loss:.3f}',
+            'val_acc': f'{val_acc:.2f}%'
+        })
+
+    progress_bar.close()
+
+    epoch_axis = list(range(1, len(train_losses) + 1))
+    baseline_tag = f'baseline_{scheduler_type}_{model_name}'
+    save_metric_plot(
+        epoch_axis,
+        [train_losses, val_losses],
+        ['Train Loss', 'Val Loss'],
+        f'Baseline {scheduler_type} {model_name} Loss',
+        'Loss',
+        f'{baseline_tag}_loss.png'
+    )
+    save_metric_plot(
+        epoch_axis,
+        [val_accs],
+        ['Val Accuracy'],
+        f'Baseline {scheduler_type} {model_name} Validation Accuracy',
+        'Accuracy (%)',
+        f'{baseline_tag}_val_accuracy.png'
+    )

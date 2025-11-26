@@ -4,7 +4,7 @@ from training_loops import run_rl_experiment, run_baseline_experiment
 
 def main():
     parser = argparse.ArgumentParser(description="RL-tunes-LR: An Adaptive Learning Rate Scheduler")
-    parser.add_argument('--experiment', type=str, required=True, choices=['rl', 'steplr', 'cosine', 'plateau'],
+    parser.add_argument('--experiment', type=str, required=True, choices=['rl', 'steplr', 'cosine', 'plateau', 'all'],
                         help='The type of experiment to run.')
     parser.add_argument('--batch_size', type=int, default=128, help='Batch size for training.')
     parser.add_argument('--num_workers', type=int, default=4, help='Number of DataLoader worker processes.')
@@ -29,6 +29,28 @@ def main():
     num_classes = 100 if args.dataset == 'cifar100' else 10
 
     if args.experiment == 'rl':
+        run_rl_experiment(
+            train_loader,
+            val_loader,
+            num_episodes=args.num_episodes,
+            num_epochs=args.num_epochs,
+            model_name=args.model,
+            num_classes=num_classes
+        )
+    elif args.experiment == 'all':
+        baseline_order = ['steplr', 'cosine', 'plateau']
+        for scheduler in baseline_order:
+            print(f"\n=== Running {scheduler} baseline ===")
+            run_baseline_experiment(
+                train_loader,
+                val_loader,
+                scheduler_type=scheduler,
+                num_epochs=args.num_epochs,
+                model_name=args.model,
+                num_classes=num_classes
+            )
+
+        print("\n=== Running RL experiment after baselines ===")
         run_rl_experiment(
             train_loader,
             val_loader,
