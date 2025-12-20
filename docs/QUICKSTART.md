@@ -183,21 +183,7 @@ python main.py --experiment rl --agent ppo --batch_size 64 --num_workers 0
 
 ---
 
-## Performance Benchmarks
 
-### Simple CNN on CIFAR-10 (RTX 3090, 20 episodes)
-
-| Method | Final Val Acc | Training Time |
-|--------|---------------|---------------|
-| StepLR | 68.2% | 15 min |
-| CosineAnnealingLR | 69.5% | 15 min |
-| ReduceLROnPlateau | 68.9% | 16 min |
-| DQN (ours) | 70.3% | 22 min |
-| **PPO (ours)** | **71.1%** | **20 min** |
-
-**Conclusion**: PPO outperforms baselines with comparable training time.
-
----
 
 ## Next Steps
 
@@ -211,23 +197,14 @@ python main.py --experiment rl --agent ppo --batch_size 64 --num_workers 0
 
 ## Frequently Asked Questions
 
-### Q: How long does training take?
-**A**: ~1 minute per episode (Simple CNN, CIFAR-10, RTX 3090). 20 episodes ≈ 20 minutes.
-
-### Q: How many episodes do I need?
-**A**: 20-50 for experimentation, 100+ for publishable results.
-
 ### Q: Should I use DQN or PPO?
-**A**: PPO is recommended (better suited for this task). DQN provided for comparison.
+**A**: PPO is recommended (on-policy actor-critic is better suited for this continuous control task). DQN is provided for comparison.
 
 ### Q: Can I train on my own dataset?
-**A**: Yes! Modify `utils.py` to add your data loader, update `main.py` with new dataset choice.
-
-### Q: How do I save/load trained agents?
-**A**: Use `agent.save('path.pth')` and `agent.load('path.pth')` (already implemented in agents).
+**A**: Yes! Modify `utils/data_loader.py` to add your data loader, update `main.py` with new dataset choice.
 
 ### Q: Can I change the reward function?
-**A**: Yes! Edit `calculate_reward_v2` in `utils.py`. Adjust weights via function parameters.
+**A**: Yes! Edit `calculate_reward_v2` in `utils/reward_utils.py`. Adjust weights via function parameters.
 
 ---
 
@@ -239,4 +216,4 @@ python main.py --experiment rl --agent ppo --batch_size 64 --num_workers 0
 
 ---
 
-**Happy Experimenting! 🚀**
+**Happy Experimenting!**

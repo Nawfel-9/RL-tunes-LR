@@ -157,13 +157,13 @@ RL-tunes-LR/
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/yourusername/RL-tunes-LR.git
+   git clone https://github.com/Nawfel-9/RL-tunes-LR.git
    cd RL-tunes-LR
    ```
 
 2. **Create virtual environment** (recommended)
    ```bash
-   conda create -n lr_rl python=3.9
+   conda create -n lr_rl python=3.11
    conda activate lr_rl
    ```
 
