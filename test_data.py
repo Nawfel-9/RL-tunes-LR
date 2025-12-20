@@ -1,10 +1,13 @@
+"""Test script for data loading functionality."""
+
 import torch
-from utils import get_cifar10_loaders
+from utils import get_cifar_loaders
+
 
 def test_data_loading():
     print("--- Running Test 1: Data Loading ---")
     try:
-        train_loader, val_loader = get_cifar10_loaders(batch_size=4)
+        train_loader, val_loader = get_cifar_loaders(batch_size=4)
 
         # Check train loader
         train_inputs, train_labels = next(iter(train_loader))
