@@ -26,6 +26,7 @@ def main():
     parser.add_argument('--use_old_reward', action='store_true', help='Use legacy reward function instead of new log-based reward')
     parser.add_argument('--early_stopping_patience', type=int, default=20, help='Early stopping patience (epochs)')
     parser.add_argument('--ppo_update_freq', type=int, default=4, help='PPO update frequency (episodes)')
+    parser.add_argument('--accuracy_target', type=float, default=80.0, help='Target validation accuracy for terminal state (%%)')
 
     args = parser.parse_args()
 
@@ -53,7 +54,8 @@ def main():
             use_action_history=not args.no_action_history,
             use_new_reward=not args.use_old_reward,
             early_stopping_patience=args.early_stopping_patience,
-            ppo_update_frequency=args.ppo_update_freq
+            ppo_update_frequency=args.ppo_update_freq,
+            accuracy_target=args.accuracy_target
         )
     elif args.experiment == 'all':
         baseline_order = ['steplr', 'cosine', 'plateau']
@@ -68,7 +70,8 @@ def main():
                 num_classes=num_classes,
                 agent_type='dqn',  # Not used for baseline
                 baseline_scheduler=scheduler,  # Baseline mode
-                early_stopping_patience=args.early_stopping_patience
+                early_stopping_patience=args.early_stopping_patience,
+                accuracy_target=args.accuracy_target
             )
 
         print(f"\n=== Running RL experiment with {args.agent.upper()} after baselines ===")
@@ -84,7 +87,8 @@ def main():
             use_action_history=not args.no_action_history,
             use_new_reward=not args.use_old_reward,
             early_stopping_patience=args.early_stopping_patience,
-            ppo_update_frequency=args.ppo_update_freq
+            ppo_update_frequency=args.ppo_update_freq,
+            accuracy_target=args.accuracy_target
         )
     else:
         # Running single baseline experiment
@@ -97,7 +101,8 @@ def main():
             num_classes=num_classes,
             agent_type='dqn',  # Not used for baseline
             baseline_scheduler=args.experiment,  # steplr, cosine, or plateau
-            early_stopping_patience=args.early_stopping_patience
+            early_stopping_patience=args.early_stopping_patience,
+            accuracy_target=args.accuracy_target
         )
 
 if __name__ == '__main__':

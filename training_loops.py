@@ -41,7 +41,8 @@ def run_experiment(
     use_action_history=True,
     use_new_reward=True,
     early_stopping_patience=10,
-    ppo_update_frequency=4
+    ppo_update_frequency=4,
+    accuracy_target=80.0  # Terminal state when val_acc >= this threshold
 ):
     """
     Unified training loop supporting RL agents and baseline schedulers.
@@ -74,11 +75,11 @@ def run_experiment(
     print(f"\n{'='*80}")
     if is_baseline:
         print(f"BASELINE EXPERIMENT: {baseline_scheduler.upper()} | Model: {model_name}")
-        print(f"Early Stopping: {early_stopping_patience} epochs | Episodes: {num_episodes}")
+        print(f"Early Stopping: {early_stopping_patience} epochs | Accuracy Target: {accuracy_target}%")
     else:
         print(f"RL EXPERIMENT: {agent_type.upper()} | Model: {model_name} | State Dim: {state_dim}")
         print(f"Action History: {use_action_history} | New Reward: {use_new_reward}")
-        print(f"Early Stopping: {early_stopping_patience} epochs | Episodes: {num_episodes}")
+        print(f"Early Stopping: {early_stopping_patience} epochs | Accuracy Target: {accuracy_target}% | Episodes: {num_episodes}")
     print(f"{'='*80}\n")
     
     base_lr = 1e-3
@@ -291,19 +292,30 @@ def run_experiment(
                 next_state_normalized = state_normalizer.normalize(next_state_raw)
                 next_state = torch.FloatTensor(next_state_normalized).unsqueeze(0).to(DEVICE)
             
-            # 5. Determine if done (early stopping or last epoch)
+            # 5. Determine if done (early stopping, accuracy target, or last epoch)
             done = False
+            termination_reason = None
+            
             if val_loss < best_val_loss:
                 best_val_loss = val_loss
                 patience_counter = 0
             else:
                 patience_counter += 1
             
-            if patience_counter >= early_stopping_patience:
+            # Check accuracy target (terminal state with bonus reward)
+            if val_acc >= accuracy_target:
                 done = True
-            
-            if epoch == num_epochs - 1:
+                termination_reason = 'accuracy_target'
+                # Bonus reward for reaching target accuracy (RL only)
+                if not is_baseline:
+                    accuracy_bonus = 1.0  # Fixed bonus for achieving target
+                    reward_val += accuracy_bonus
+            elif patience_counter >= early_stopping_patience:
                 done = True
+                termination_reason = 'patience_exhausted'
+            elif epoch == num_epochs - 1:
+                done = True
+                termination_reason = 'max_epochs'
             
             # 6. Store experience and learn (RL only)
             if not is_baseline:
@@ -362,7 +374,10 @@ def run_experiment(
             
             # Early stopping
             if done and epoch < num_epochs - 1:
-                print(f"\n  ✓ Early stopping at epoch {epoch + 1} (patience exhausted)")
+                if termination_reason == 'accuracy_target':
+                    print(f"\n  ✓ Target accuracy reached at epoch {epoch + 1} (val_acc={val_acc:.2f}% >= {accuracy_target}%)")
+                else:
+                    print(f"\n  ✓ Early stopping at epoch {epoch + 1} (patience exhausted)")
                 break
         
         progress_bar.close()

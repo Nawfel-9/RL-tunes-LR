@@ -200,12 +200,8 @@ class PPOAgent:
         
         # Compute advantages in reverse order
         for t in reversed(range(len(rewards))):
-            if t == len(rewards) - 1:
-                next_value_t = next_value
-                next_non_terminal = 1.0 - dones[t]
-            else:
-                next_value_t = values_extended[t + 1]
-                next_non_terminal = 1.0 - dones[t]
+            next_value_t = values_extended[t + 1]
+            next_non_terminal = 1.0 - dones[t]
             
             delta = rewards[t] + self.gamma * next_value_t * next_non_terminal - values[t]
             gae = delta + self.gamma * self.gae_lambda * next_non_terminal * gae
