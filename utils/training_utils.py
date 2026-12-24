@@ -19,8 +19,9 @@ def train_epoch(model, loader, optimizer, criterion, device):
         Tuple of (average_loss, accuracy)
     """
     model.train()
-    running_loss = 0.0
-    correct = 0
+    # Summed on the device: reading them after every batch would stall the GPU
+    running_loss = torch.zeros((), device=device)
+    correct = torch.zeros((), dtype=torch.long, device=device)
     total = 0
     
     for inputs, labels in loader:
@@ -33,13 +34,13 @@ def train_epoch(model, loader, optimizer, criterion, device):
         loss.backward()
         optimizer.step()
 
-        running_loss += loss.item()
+        running_loss += loss.detach()
         _, predicted = outputs.max(1)
         total += labels.size(0)
-        correct += predicted.eq(labels).sum().item()
+        correct += predicted.eq(labels).sum()
 
-    epoch_loss = running_loss / len(loader)
-    epoch_acc = 100. * correct / total
+    epoch_loss = running_loss.item() / len(loader)
+    epoch_acc = 100. * correct.item() / total
     return epoch_loss, epoch_acc
 
 
@@ -57,8 +58,9 @@ def evaluate_epoch(model, loader, criterion, device):
         Tuple of (average_loss, accuracy)
     """
     model.eval()
-    running_loss = 0.0
-    correct = 0
+    # Summed on the device: reading them after every batch would stall the GPU
+    running_loss = torch.zeros((), device=device)
+    correct = torch.zeros((), dtype=torch.long, device=device)
     total = 0
     
     with torch.no_grad():
@@ -68,13 +70,13 @@ def evaluate_epoch(model, loader, criterion, device):
             outputs = model(inputs)
             loss = criterion(outputs, labels)
             
-            running_loss += loss.item()
+            running_loss += loss.detach()
             _, predicted = outputs.max(1)
             total += labels.size(0)
-            correct += predicted.eq(labels).sum().item()
+            correct += predicted.eq(labels).sum()
 
-    epoch_loss = running_loss / len(loader)
-    epoch_acc = 100. * correct / total
+    epoch_loss = running_loss.item() / len(loader)
+    epoch_acc = 100. * correct.item() / total
     return epoch_loss, epoch_acc
 
 

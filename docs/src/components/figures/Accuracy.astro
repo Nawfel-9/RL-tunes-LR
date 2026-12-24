@@ -1,0 +1,21 @@
+---
+import Fig from '../Fig.astro';
+import data from '../../data/results.json';
+const rows = [['constant', 'Constant'], ['steplr', 'StepLR'], ['cosine', 'Cosine'], ['plateau', 'Plateau'], ['random', 'Random'], ['dqn', 'DQN'], ['ppo', 'PPO']] as const;
+const lo = 66, hi = 78;
+const X = (v: number) => 100 + ((v - lo) / (hi - lo)) * 540;
+const ticks = [66, 68, 70, 72, 74, 76, 78];
+---
+<Fig n={6} h={300} alt="Dot plot of the accuracy on test images for seven schedules, eight networks each, with the mean of each group.">
+  <Fragment slot="art">
+    {ticks.map((v) => <g><path d={`M${X(v)} 24V254`} class="l thin" /><text x={X(v)} y="272" class="s c">{v}</text></g>)}
+    {rows.map(([k, name], i) => { const y = 42 + i * 33, r = data.test[k], cls = k === 'dqn' ? 'fsun' : k === 'ppo' ? 'fgrid' : ''; return <g>
+      <text x="0" y={y + 5} class="h">{name}</text>
+      {k === 'dqn' ? <g><path d={`M140 ${y}H108`} class="l sun" marker-end="url(#as6)" /><text x="150" y={y + 5} class="sunt">10% every time</text></g> : <g>{r.accuracy.map((v) => <circle cx={X(v).toFixed(1)} cy={y} r="4.500" class={cls} fill={cls ? undefined : 'var(--ink-2)'} opacity=".55" />)}
+      <path d={`M${X(r.mean).toFixed(1)} ${y - 11}v22`} class="l" style="stroke-width:2.6" /></g>}
+      <text x="760" y={y + 5} class="e">{r.mean.toFixed(1)}</text>
+    </g>; })}
+    <text x="760" y="14" class="s e">mean, %</text><text x="370" y="294" class="s c">accuracy on test images, %</text>
+  </Fragment>
+  <slot />
+</Fig>

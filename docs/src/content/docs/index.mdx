@@ -1,0 +1,28 @@
+---
+title: Can an agent learn to set the learning rate?
+description: Two reinforcement learning agents against standard learning rate schedules.
+---
+import Loop from '../../components/figures/Loop.astro';
+
+<p class="byline">Naoufal El Khamkhoumi</p>
+
+<p class="abstract">The learning rate is one of the most important settings when training a neural network, and it is usually changed by a fixed rule. RL-tunes-LR lets a reinforcement learning agent choose it after every epoch. This report compares two agents, DQN and PPO, with four standard schedules. The agents did not win, and the reason is instructive.</p>
+
+<Loop>One step of the loop. The agent learns by trial and error, over many complete trainings.</Loop>
+
+## Main results
+
+| Question | Answer |
+|---|---|
+| Which method is best? | The cosine schedule: 76.3% of test images recognized, on average over 8 networks. |
+| Does PPO help? | No. With 74.3%, it is level with never changing the rate (74.5%). |
+| Does DQN help? | No. It raises the rate until training collapses, in all 8 runs. |
+| Why? | The reward barely punishes failure. A ruined training still earns 81% of the reward of a good one. |
+
+These results cover one small network on CIFAR-10, with 20 epochs and 60 training episodes for each agent.
+
+## Where to start
+
+- To understand the idea, read [The method](./report/method/).
+- To see why learning went wrong, go to [Training the agents](./report/training/).
+- To run it yourself, open [Install and run](./guide/install/).

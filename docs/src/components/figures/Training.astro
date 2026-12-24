@@ -1,0 +1,20 @@
+---
+import Fig from '../Fig.astro';
+import data from '../../data/results.json';
+const Y = (v: number) => 200 - (v / 80) * 160;
+const panels = [['ppo', 'PPO', 40, 'a'], ['dqn', 'DQN', 430, 'b']] as const;
+---
+<Fig n={3} h={250} alt="Validation accuracy after each of 60 training episodes. PPO stays near 75 percent. DQN starts at 75 percent, then falls apart after episode 25.">
+  <Fragment slot="art">
+    {panels.map(([k, name, x, l]) => { const d = data.training[k].accuracy; const X = (i: number) => x + 8 + i * 5.2; return <g>
+      <text x={x - 40} y="16" class="p">{l}</text><text x={x - 24} y="16" class="h">{name}</text>
+      {[0, 20, 40, 60, 80].map((v) => <g><path d={`M${x} ${Y(v)}H${x + 322}`} class={v ? 'l thin' : 'l'} /><text x={x - 8} y={Y(v) + 4} class="s e">{v}</text></g>)}
+      <path d={`M${x} ${Y(10)}H${x + 322}`} class="l dash" style="stroke:var(--ink-2);stroke-width:.9" />
+      <text x={x + 4} y={Y(10) - 6} class="s">10%, guessing</text>
+      {d.map((v, i) => <circle cx={X(i)} cy={Y(v)} r="3.400" class={k === 'ppo' ? 'fgrid' : 'fsun'} opacity=".85" />)}
+      {[1, 20, 40, 60].map((e) => <text x={X(e - 1)} y="220" class="s c">{e}</text>)}<text x={x + 161} y="240" class="s c">training episode</text>
+    </g>; })}
+    <text x="760" y="16" class="s e">validation accuracy, %</text>
+  </Fragment>
+  <slot />
+</Fig>

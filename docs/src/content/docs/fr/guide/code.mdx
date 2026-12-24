@@ -1,0 +1,18 @@
+---
+title: Code
+description: Où se trouve chaque partie du projet.
+---
+
+| Chemin | Contenu |
+|---|---|
+| `main.py` | ligne de commande |
+| `training_loops.py` | un épisode : entraîner, observer, choisir, récompenser |
+| `agents/` | DQN et PPO |
+| `models/` | les réseaux entraînés : un petit CNN, ResNet-18, ResNet-50 |
+| `utils/state_utils.py`, `utils/reward_utils.py` | ce que voit l’agent, comment il est récompensé |
+| `experiments/compare.py` | la comparaison de ce rapport |
+| `tests/` | tests automatiques, sans jeu de données |
+
+Pour changer la récompense, modifiez `calculate_reward_v2` dans `utils/reward_utils.py`. Pour ajouter un agent, écrivez une classe avec une méthode `act(state, greedy)`, comme celles de `agents/`.
+
+Des notes détaillées, en anglais, sont dans le dépôt : [définition formelle du problème](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/MDP.md), [architecture](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/ARCHITECTURE.md), [implémentation](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/IMPLEMENTATION.md).

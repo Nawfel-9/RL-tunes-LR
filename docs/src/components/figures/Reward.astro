@@ -1,0 +1,17 @@
+---
+import Fig from '../Fig.astro';
+import data from '../../data/results.json';
+const X = (v: number) => 60 + (v / 80) * 480, Y = (v: number) => 220 - (v / 3.5) * 190;
+const r = data.reward;
+---
+<Fig n={4} h={270} alt="Each point is one training run. Runs that end at 10 percent accuracy still receive most of the reward of runs that end above 70 percent.">
+  <Fragment slot="art">
+    {[0, 1, 2, 3].map((v) => <g><path d={`M60 ${Y(v)}H540`} class={v ? 'l thin' : 'l'} /><text x="52" y={Y(v) + 4} class="s e">{v}</text></g>)}
+    {(['dqn', 'ppo'] as const).map((k) => data.training[k].accuracy.map((a, i) => <circle cx={X(a).toFixed(1)} cy={Y(data.training[k].reward[i]).toFixed(1)} r="4" class={k === 'ppo' ? 'fgrid' : 'fsun'} opacity=".7" />))}
+    {[0, 20, 40, 60, 80].map((v) => <text x={X(v)} y="240" class="s c">{v}</text>)}<text x="300" y="262" class="s c">final accuracy, %</text><text x="0" y="12" class="s">total reward</text>
+    <path d={`M${X(10)} ${Y(1.9)}V${Y(1.15)}`} class="l" /><text x={X(10) - 14} y={Y(0.68)}>training failed</text><text x={X(10) - 14} y={Y(0.38)} class="s">{`mean reward ${r.failed_mean.toFixed(2)}`}</text>
+    <path d={`M${X(74)} ${Y(2.65)}V${Y(1.15)}`} class="l" /><text x={X(80)} y={Y(0.68)} class="e">training worked</text><text x={X(80)} y={Y(0.38)} class="s e">{`mean reward ${r.good_mean.toFixed(2)}`}</text>
+    <circle cx="580" cy="60" r="5" class="fgrid" /><text x="594" y="64">PPO episode</text><circle cx="580" cy="84" r="5" class="fsun" /><text x="594" y="88">DQN episode</text>
+  </Fragment>
+  <slot />
+</Fig>

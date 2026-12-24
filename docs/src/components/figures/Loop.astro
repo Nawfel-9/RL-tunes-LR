@@ -1,0 +1,27 @@
+---
+import Fig from '../Fig.astro';
+const steps = [[1, 0.0012], [2, 0.0012], [3, 0.0009], [4, 0.0007], [5, 0.0004]];
+const bars = [38, 52, 60, 65, 68];
+---
+<Fig n={1} h={270} alt="A loop. The network trains for one epoch and reports its progress. The agent reads it, picks a multiplier, and the learning rate changes before the next epoch.">
+  <Fragment slot="art">
+    <text x="0" y="16" class="p">a</text><text x="16" y="16" class="h">Network in training</text>
+    <rect x="0" y="34" width="270" height="150" class="tgrid" />
+    {[0, 1, 2].map((l) => [0, 1, 2, 3].slice(0, 4 - l).map((i) => <circle cx={32 + l * 34} cy={64 + i * 30 + l * 15} r="6.500" fill={l === 1 ? 'var(--grid)' : 'var(--paper)'} stroke="var(--grid)" stroke-width="1.500" />))}
+    {[0, 1].map((l) => [0, 1, 2, 3].slice(0, 4 - l).map((i) => [0, 1, 2].slice(0, 3 - l).map((j) => <path d={`M${39 + l * 34} ${64 + i * 30 + l * 15}L${59 + l * 34} ${79 + j * 30 + l * 15}`} class="l" style="stroke:var(--grid);stroke-width:.7;opacity:.6" />)))}
+    <path d="M140 160H254" class="l" />{bars.map((b, i) => <rect x={146 + i * 22} y={160 - b} width="14" height={b} class="fgrid" opacity={0.45 + i * 0.13} />)}
+    <text x="197" y="176" class="s c">accuracy, by epoch</text>
+    <text x="490" y="16" class="p">b</text><text x="506" y="16" class="h">Agent</text>
+    <rect x="490" y="34" width="270" height="150" class="tsun" />
+    <text x="506" y="62">reads 22 numbers</text><text x="506" y="82" class="s">losses, accuracies, rate, past choices</text>
+    <text x="506" y="116">picks one multiplier</text>
+    <path d="M512 146H738" class="l" />{[0.5, 1, 1.5].map((v) => <g><path d={`M${512 + (v - 0.5) * 226} 141v10`} class="l" /><text x={512 + (v - 0.5) * 226} y="170" class="s c">{`× ${v}`}</text></g>)}
+    <circle cx="580" cy="146" r="7" class="fsun" />
+    <path d="M280 78C340 50 420 50 480 78" class="l" marker-end="url(#a1)" /><text x="380" y="46" class="c">progress and reward</text>
+    <path d="M480 142C420 170 340 170 280 142" class="l sun" marker-end="url(#as1)" /><text x="380" y="184" class="c">new learning rate</text>
+    <text x="380" y="112" class="s c">once per epoch</text>
+    <text x="0" y="222">One episode is one complete training of a new network, 20 epochs here.</text>
+    <text x="0" y="244" class="s">The agent keeps what it learned and starts again with the next network.</text>
+  </Fragment>
+  <slot />
+</Fig>

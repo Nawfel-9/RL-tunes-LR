@@ -1,0 +1,45 @@
+---
+title: La méthode
+description: Ce que l’agent voit, ce qu’il peut changer et comment il est récompensé.
+---
+import Loop from '../../../../components/figures/Loop.astro';
+import Range from '../../../../components/figures/Range.astro';
+import Eq from '../../../../components/Eq.astro';
+
+Le **taux d'apprentissage** fixe la taille de chaque correction qu'un réseau de neurones fait pendant son entraînement. Trop petit, l'entraînement est lent. Trop grand, il échoue. On le baisse en général au fil du temps, selon une règle fixée à l'avance. Ici, un agent le choisit au cours de l'entraînement.
+
+<Loop>Une étape de la boucle. L'agent apprend par essais et erreurs, sur de nombreux entraînements complets.</Loop>
+
+## Ce que voit l'agent
+
+| Nombres | Contenu |
+|---|---|
+| 7 | avancement, perte et exactitude de validation, exactitude d'entraînement, taux d'apprentissage, dernier changement de la perte de validation, écart entre les deux pertes |
+| 15 | ses 5 puis ses 10 derniers multiplicateurs |
+
+Chaque nombre est ramené à une même échelle avec une moyenne et un écart-type mis à jour en continu, pour qu'aucun ne domine.
+
+## Ce qu'il peut faire
+
+Il choisit un multiplicateur entre 0,5 et 1,5, et le taux d'apprentissage est multiplié par cette valeur. Il n'y a pas de limite haute : des choix répétés s'accumulent vite.
+
+<Range>Tous les taux que l'agent peut atteindre à partir de 0,001. L'échelle est logarithmique : chaque ligne vaut dix fois celle du dessous.</Range>
+
+## Comment il est récompensé
+
+Après chaque époque, les pertes sont comparées à celles de cinq époques plus tôt :
+
+<Eq tex="r = 0{,}8\,\max(0,\ \Delta_{\text{val}} - 0{,}01) + 0{,}1\,\Delta_{\text{entr}} - 0{,}2\,\max(0,\ g - 0{,}05)" />
+
+- <Eq inline tex="\Delta" /> est la baisse du logarithme de la perte, sur les images de validation et d'entraînement ;
+- <Eq inline tex="g" /> est l'écart entre les deux pertes, signe d'un apprentissage par cœur.
+
+À cause du premier <Eq inline tex="\max" />, une perte de validation qui augmente compte pour zéro, et ne retire pas de points. Ce détail a son importance dans [la section suivante](../training/).
+
+## Deux agents
+
+| | DQN | PPO |
+|---|---|---|
+| Apprend | la valeur de chaque multiplicateur | une probabilité pour chaque multiplicateur |
+| Choisit | le meilleur de 21 multiplicateurs, de 0,5 à 1,5 | un tirage au hasard autour de sa valeur préférée |
+| Se met à jour | après chaque époque, à partir de son expérience passée | tous les 4 épisodes, puis les oublie |

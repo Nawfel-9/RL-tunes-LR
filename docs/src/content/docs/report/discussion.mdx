@@ -1,0 +1,26 @@
+---
+title: Discussion
+description: What the experiment shows, its limits and what to try next.
+---
+
+## What to remember
+
+On this task, **use a cosine schedule**. It needs no training, while each agent trained 60 networks to do no better than a constant rate.
+
+The experiment also shows how an agent follows its reward and not our intention. DQN found a behaviour that ruins the network, and its reward hardly told it so.
+
+## Limits
+
+| Limit | Effect |
+|---|---|
+| One small network and one dataset | Results may differ for ResNet or CIFAR-100, which the code supports |
+| 20 epochs | Longer trainings leave more room for a good schedule |
+| 60 episodes, one training of each agent | Another random seed could give a different agent |
+| The role of the reward is inferred from its formula and from the 120 episodes | It has not been confirmed by training again with another reward |
+
+## What to try next
+
+1. **Reward the final result.** Give the accuracy of the network at the end of the episode, or at least let a rising validation loss cost points.
+2. **Limit the learning rate**, for example to 0.01. One bad habit could no longer ruin a training.
+3. **Start from a good schedule.** The agent would correct a cosine curve instead of discovering it.
+4. **Train several agents** with different seeds, to separate luck from learning.

@@ -1,0 +1,45 @@
+---
+title: The method
+description: What the agent sees, what it can change and how it is rewarded.
+---
+import Loop from '../../../components/figures/Loop.astro';
+import Range from '../../../components/figures/Range.astro';
+import Eq from '../../../components/Eq.astro';
+
+The **learning rate** sets the size of each correction a neural network makes while it trains. Too small, and training is slow. Too large, and it fails. It is usually lowered over time by a rule chosen in advance. Here, an agent chooses it as training goes on.
+
+<Loop>One step of the loop. The agent learns by trial and error, over many complete trainings.</Loop>
+
+## What the agent sees
+
+| Numbers | Content |
+|---|---|
+| 7 | progress through training, validation loss and accuracy, training accuracy, learning rate, last change in validation loss, gap between the two losses |
+| 15 | its last 5 and last 10 multipliers |
+
+Each number is rescaled with a running mean and standard deviation, so that no single one dominates.
+
+## What it can do
+
+It picks a multiplier between 0.5 and 1.5, and the learning rate is multiplied by it. There is no upper limit, so repeated choices add up quickly.
+
+<Range>Every learning rate the agent can reach, starting from 0.001. The scale is logarithmic: each line is ten times the one below.</Range>
+
+## How it is rewarded
+
+After each epoch, the current losses are compared with those of five epochs earlier:
+
+<Eq tex="r = 0.8\,\max(0,\ \Delta_{\text{val}} - 0.01) + 0.1\,\Delta_{\text{train}} - 0.2\,\max(0,\ g - 0.05)" />
+
+- <Eq inline tex="\Delta" /> is the drop of the logarithm of the loss, on validation and on training images;
+- <Eq inline tex="g" /> is the gap between the two losses, a sign of memorizing.
+
+Because of the first <Eq inline tex="\max" />, a validation loss that gets worse counts as zero, not as a loss of points. This detail matters in [the next section](../training/).
+
+## Two agents
+
+| | DQN | PPO |
+|---|---|---|
+| Learns | the value of each multiplier | a probability for each multiplier |
+| Chooses | the best of 21 multipliers, from 0.5 to 1.5 | a random draw around its preferred value |
+| Updates | after every epoch, from past experience | after every 4 episodes, then forgets them |

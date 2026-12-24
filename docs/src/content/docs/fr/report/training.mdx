@@ -1,0 +1,28 @@
+---
+title: L’entraînement des agents
+description: Soixante épisodes par agent, et pourquoi l’un d’eux a régressé.
+---
+import Training from '../../../../components/figures/Training.astro';
+import Reward from '../../../../components/figures/Reward.astro';
+
+Chaque agent s'est entraîné sur 60 épisodes. À chaque épisode, un nouveau petit réseau apprend à reconnaître les dix classes de CIFAR-10, en 20 époques au plus.
+
+<Training>Exactitude du réseau à la fin de chaque épisode.</Training>
+
+| Exactitude moyenne | 15 premiers épisodes | 15 derniers épisodes |
+|---|---|---|
+| PPO | 74,5 % | 74,7 % |
+| DQN | 75,2 % | 34,6 % |
+
+PPO n'a pas progressé. DQN a **nettement régressé** : il a appris à augmenter le taux d'apprentissage jusqu'à empêcher les réseaux de fonctionner. Ses maximums dépassent 0,1, soit cent fois la valeur de départ.
+
+## Pourquoi : la récompense cache l'échec
+
+<Reward>Les 120 épisodes d'entraînement. Un réseau raté ne perd qu'environ un cinquième de la récompense.</Reward>
+
+Un réseau qui finit à 10 % d'exactitude, pas mieux que le hasard, reçoit encore une récompense moyenne de 2,41. Un réseau au-dessus de 70 % reçoit 2,97. Deux causes apparaissent dans [la formule](../method/#comment-il-est-récompensé) :
+
+1. **Les premiers progrès dominent.** La perte baisse surtout pendant les premières époques, quoi que fasse l'agent, et chaque baisse compte pendant cinq époques au plus.
+2. **Régresser ne coûte presque rien.** Une perte de validation qui augmente compte pour zéro.
+
+L'agent reçoit donc un signal faible sur l'erreur la plus importante.

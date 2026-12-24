@@ -1,0 +1,28 @@
+---
+title: Training the agents
+description: Sixty episodes for each agent, and why one of them got worse.
+---
+import Training from '../../../components/figures/Training.astro';
+import Reward from '../../../components/figures/Reward.astro';
+
+Each agent trained on 60 episodes. In each one, a new small network learns to recognize the ten classes of CIFAR-10 for up to 20 epochs.
+
+<Training>Accuracy of the network at the end of each episode.</Training>
+
+| Mean accuracy | First 15 episodes | Last 15 episodes |
+|---|---|---|
+| PPO | 74.5% | 74.7% |
+| DQN | 75.2% | 34.6% |
+
+PPO did not improve. DQN **got much worse**: it learned to raise the learning rate until the networks stopped working. Its peaks passed 0.1, one hundred times the starting value.
+
+## Why: the reward hides failure
+
+<Reward>All 120 training episodes. A failed network loses only about a fifth of the reward.</Reward>
+
+A network that ends at 10% accuracy, no better than guessing, still earns a mean reward of 2.41. A network above 70% earns 2.97. Two causes appear in [the formula](../method/#how-it-is-rewarded):
+
+1. **Early progress dominates.** The loss drops most in the first epochs, whatever the agent does, and each drop is counted for up to five epochs.
+2. **Getting worse costs almost nothing.** A rising validation loss counts as zero.
+
+The agent therefore receives a weak signal about the mistake that matters most.

@@ -1,0 +1,20 @@
+---
+import Fig from '../Fig.astro';
+import data from '../../data/results.json';
+const cells = [['constant', 'Constant'], ['steplr', 'StepLR'], ['cosine', 'Cosine'], ['plateau', 'Plateau'], ['random', 'Random'], ['dqn', 'DQN'], ['ppo', 'PPO']] as const;
+const hi = 0, lo = -6, W = 146;
+const Y = (v: number, y: number) => y + 96 * ((hi - Math.max(lo, Math.log10(Math.max(v, 1e-9)))) / (hi - lo));
+const pos = (i: number) => i < 4 ? [74 + i * 178, 30] : [74 + (i - 4) * 178, 182];
+---
+<Fig n={5} h={310} alt="Learning rate during the test runs, on a logarithmic scale, for seven schedules and eight networks each.">
+  <Fragment slot="art">
+    {cells.map(([k, name], i) => { const [x, y] = pos(i); return <g>
+      <text x={x} y={y - 8} class="h">{name}</text>
+      {[1, 1e-3, 1e-6].map((v, j) => <g><path d={`M${x} ${Y(v, y)}h${W}`} class="l thin" />{(i === 0 || i === 4) && <text x={x - 8} y={Y(v, y) + 4} class="s e">{['1', '0.001', '0.000001'][j]}</text>}</g>)}
+      {data.test[k].learning_rate.map((d) => <path d={'M' + d.map((v, e) => `${(x + (e * W) / 19).toFixed(1)} ${Y(v, y).toFixed(1)}`).join('L')} class={`l ${i > 4 ? (k === 'dqn' ? 'sun' : 'grid') : ''}`} style={`stroke-width:${i > 3 ? 1.3 : 2.2};opacity:${i > 3 ? 0.75 : 1}`} />)}
+      <text x={x} y={y + 114} class="s">1</text><text x={x + W} y={y + 114} class="s e">20</text>
+    </g>; })}
+    <text x="612" y="222">Each line is one</text><text x="612" y="240">new network.</text><text x="612" y="266" class="s">Across: epoch</text><text x="612" y="284" class="s">Up: learning rate</text>
+  </Fragment>
+  <slot />
+</Fig>

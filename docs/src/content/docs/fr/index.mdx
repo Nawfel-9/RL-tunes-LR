@@ -1,0 +1,28 @@
+---
+title: Un agent peut-il apprendre à régler le taux d’apprentissage ?
+description: Deux agents d’apprentissage par renforcement face aux méthodes habituelles.
+---
+import Loop from '../../../components/figures/Loop.astro';
+
+<p class="byline">Naoufal El Khamkhoumi</p>
+
+<p class="abstract">Le taux d'apprentissage est l'un des réglages les plus importants de l'entraînement d'un réseau de neurones, et on le modifie en général selon une règle fixe. RL-tunes-LR laisse un agent d'apprentissage par renforcement le choisir après chaque époque. Ce rapport compare deux agents, DQN et PPO, à quatre méthodes habituelles. Les agents n'ont pas gagné, et la raison est instructive.</p>
+
+<Loop>Une étape de la boucle. L'agent apprend par essais et erreurs, sur de nombreux entraînements complets.</Loop>
+
+## Résultats principaux
+
+| Question | Réponse |
+|---|---|
+| Quelle est la meilleure méthode ? | La méthode cosinus : 76,3 % des images de test reconnues, en moyenne sur 8 réseaux. |
+| PPO aide-t-il ? | Non. Avec 74,3 %, il fait jeu égal avec un taux qui ne change jamais (74,5 %). |
+| DQN aide-t-il ? | Non. Il augmente le taux jusqu'à faire échouer l'entraînement, dans les 8 essais. |
+| Pourquoi ? | La récompense punit à peine l'échec. Un entraînement raté reçoit encore 81 % de la récompense d'un bon. |
+
+Ces résultats portent sur un seul petit réseau et sur CIFAR-10, avec 20 époques et 60 épisodes d'entraînement par agent.
+
+## Par où commencer
+
+- Pour comprendre l'idée, lisez [La méthode](./report/method/).
+- Pour voir pourquoi l'apprentissage a échoué, allez à [L'entraînement des agents](./report/training/).
+- Pour l'essayer, ouvrez [Installer et lancer](./guide/install/).

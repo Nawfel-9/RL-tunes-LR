@@ -8,5 +8,7 @@ env/
 venv/
 .vscode/
 
-data/
-results/
+/data/
+/results/
+
+/experiments/results/

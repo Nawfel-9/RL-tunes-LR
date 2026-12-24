@@ -1,0 +1,36 @@
+---
+title: Résultats
+description: Sept façons de régler le taux d’apprentissage, testées chacune sur huit nouveaux réseaux.
+---
+import Accuracy from '../../../../components/figures/Accuracy.astro';
+import Paths from '../../../../components/figures/Paths.astro';
+
+Après leur entraînement, les deux agents sont figés. Chaque méthode entraîne alors 8 nouveaux réseaux, en 20 époques au plus. Toutes utilisent les 8 mêmes graines aléatoires et partent de 0,001. Le score est l'exactitude sur 10 000 images de test, que ni les agents ni les méthodes n'ont jamais vues.
+
+## Ce que fait chaque méthode
+
+<Paths>Taux d'apprentissage choisi par chaque méthode. Cosine le baisse en douceur, PPO le change à peine, et DQN l'augmente presque jusqu'à 1.</Paths>
+
+- **Constant** ne change jamais le taux. **StepLR** le divise par deux après 10 époques. **Cosine** (cosinus) le baisse selon une courbe, presque jusqu'à zéro. **Plateau** le divise par deux quand la perte de validation ne progresse plus.
+- **Hasard** tire un multiplicateur entre 0,5 et 1,5 après chaque époque. Il montre ce que ferait un agent qui n'a rien appris.
+
+## Exactitude
+
+<Accuracy>Chaque point est un réseau et chaque trait est une moyenne. DQN est très loin en dehors de l’échelle.</Accuracy>
+
+| Méthode | Exactitude de test | Écart avec le taux constant |
+|---|---|---|
+| **Cosine** | **76,3 % ± 0,4** | **+1,8 point** |
+| StepLR | 75,1 % ± 0,7 | +0,6 |
+| Constant | 74,5 % ± 0,8 | |
+| Hasard | 74,4 % ± 2,9 | −0,1 |
+| Plateau | 74,3 % ± 1,2 | −0,2 |
+| PPO | 74,3 % ± 0,7 | −0,2 |
+| DQN | 10,0 % ± 0,0 | −64,5 |
+
+La valeur après ± est l'écart-type sur les 8 réseaux.
+
+- **Cosine est la meilleure méthode**, et bat le taux constant avec les 8 graines. C'est aussi la plus régulière.
+- **PPO a appris à ne presque rien faire.** Ses multiplicateurs restent proches de 1, et son score est celui du taux constant.
+- **DQN échoue toujours.** Ses réseaux atteignent 68 % en moyenne, puis s'effondrent quand le taux continue de monter.
+- Constant, hasard, plateau et PPO sont trop proches pour être classés avec 8 réseaux.

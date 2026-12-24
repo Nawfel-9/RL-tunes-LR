@@ -1,0 +1,26 @@
+---
+title: Discussion
+description: Ce que montre l’expérience, ses limites et la suite possible.
+---
+
+## À retenir
+
+Pour cette tâche, **utilisez la méthode cosinus**. Elle ne demande aucun entraînement, alors que chaque agent a entraîné 60 réseaux pour ne pas faire mieux qu’un taux constant.
+
+L’expérience montre aussi qu’un agent suit sa récompense et non notre intention. DQN a trouvé un comportement qui ruine le réseau, et sa récompense ne le lui signalait presque pas.
+
+## Limites
+
+| Limite | Effet |
+|---|---|
+| Un seul petit réseau et un seul jeu de données | Les résultats peuvent changer avec ResNet ou CIFAR-100, que le code accepte |
+| 20 époques | Un entraînement plus long laisse plus de place à une bonne méthode |
+| 60 épisodes, un seul entraînement par agent | Une autre graine aléatoire pourrait donner un autre agent |
+| Le rôle de la récompense est déduit de sa formule et des 120 épisodes | Il n’a pas été confirmé par un nouvel entraînement avec une autre récompense |
+
+## Pistes
+
+1. **Récompenser le résultat final.** Donner l’exactitude du réseau à la fin de l’épisode, ou au moins retirer des points quand la perte de validation augmente.
+2. **Limiter le taux d’apprentissage**, par exemple à 0,01. Une mauvaise habitude ne pourrait plus ruiner un entraînement.
+3. **Partir d’une bonne méthode.** L’agent corrigerait une courbe en cosinus au lieu de la découvrir.
+4. **Entraîner plusieurs agents** avec des graines différentes, pour distinguer la chance de l’apprentissage.

@@ -83,8 +83,14 @@ class RLAgent:
         best_q, best_index = q_values.max(dim=1)
         return self.candidates[best_index].unsqueeze(1), best_q
 
-    def act(self, state):
-        """Select action using epsilon-greedy policy."""
+    def act(self, state, greedy=False):
+        """Select action using epsilon-greedy policy (greedy=True: never explore)."""
+        if greedy:
+            with torch.no_grad():
+                state = state.to(self.device)
+                if self.continuous:
+                    return self._best_action(self.policy_net, state)[0]
+                return self.policy_net(state).max(1)[1].view(1, 1)
         eps_threshold = self.eps_end + (self.eps_start - self.eps_end) * \
             np.exp(-1. * self.steps_done / self.eps_decay)
         self.steps_done += 1

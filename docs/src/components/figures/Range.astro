@@ -1,0 +1,20 @@
+---
+import Fig from '../Fig.astro';
+const X = (e: number) => 70 + e * 26, Y = (v: number) => 24 + ((0 - Math.log10(v)) / 6) * 200;
+const seq = (m: number) => Array.from({ length: 21 }, (_, i) => 1e-3 * m ** i).filter((v) => v <= 1.0001 && v >= 9e-7);
+const pts = (d: number[], o = 0) => 'M' + d.map((v, i) => `${X(i + o).toFixed(1)} ${Y(v).toFixed(1)}`).join('L');
+const t = ['1', '0.1', '0.01', '0.001', '0.0001', '0.00001', '0.000001'];
+const up = seq(1.5), down = seq(0.5);
+---
+<Fig n={2} h={270} alt="Learning rate on a logarithmic scale over 20 epochs. Repeating the largest multiplier raises it a thousand times in 17 epochs; repeating the smallest divides it by a thousand in 10.">
+  <Fragment slot="art">
+    {t.map((l, i) => <g><path d={`M70 ${24 + (i * 200) / 6}H590`} class="l thin" /><text x="62" y={28 + (i * 200) / 6} class="s e">{l}</text></g>)}
+    <path d={`${pts(up)}L590 24V224H${X(down.length - 1)}L${[...down].reverse().map((v, i) => `${X(down.length - 1 - i)} ${Y(v).toFixed(1)}`).join('L')}Z`} class="tmodel" />
+    <path d={pts(up)} class="l sun" style="stroke-width:2.2" /><path d={pts(down)} class="l grid" style="stroke-width:2.2" />
+    <path d={`M70 ${Y(1e-3)}H590`} class="l dash" />
+    <text x="604" y="29" class="sunt">× 1.5 every epoch</text><text x="604" y={Y(1e-3) + 4}>× 1, no change</text><text x={X(down.length - 1) + 14} y="214" class="gridt">× 0.5 every epoch</text>
+    <circle cx="70" cy={Y(1e-3)} r="4.500" fill="var(--ink)" />
+    {[0, 5, 10, 15, 20].map((e) => <text x={X(e)} y="244" class="s c">{e}</text>)}<text x="330" y="264" class="s c">epoch</text><text x="0" y="13" class="s">learning rate</text>
+  </Fragment>
+  <slot />
+</Fig>

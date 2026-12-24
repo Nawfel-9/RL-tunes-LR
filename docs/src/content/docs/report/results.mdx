@@ -1,0 +1,36 @@
+---
+title: Results
+description: Seven ways to set the learning rate, tested on eight new networks each.
+---
+import Accuracy from '../../../components/figures/Accuracy.astro';
+import Paths from '../../../components/figures/Paths.astro';
+
+After training, both agents are frozen. Each method then trains 8 new networks for up to 20 epochs. All methods use the same 8 random seeds and start at 0.001. The score is the accuracy on 10,000 test images that no agent or schedule ever saw.
+
+## What each method does
+
+<Paths>Learning rate chosen by each method. Cosine lowers it smoothly, PPO hardly changes it, and DQN raises it almost to 1.</Paths>
+
+- **Constant** never changes the rate. **StepLR** halves it after 10 epochs. **Cosine** lowers it along a curve, down to almost zero. **Plateau** halves it when the validation loss stops improving.
+- **Random** draws a multiplier between 0.5 and 1.5 after each epoch. It shows what an agent that learned nothing would do.
+
+## Accuracy
+
+<Accuracy>Each dot is one network and each bar is a mean. DQN is far outside the scale.</Accuracy>
+
+| Method | Test accuracy | Difference with constant |
+|---|---|---|
+| **Cosine** | **76.3% ± 0.4** | **+1.8 points** |
+| StepLR | 75.1% ± 0.7 | +0.6 |
+| Constant | 74.5% ± 0.8 | |
+| Random | 74.4% ± 2.9 | −0.1 |
+| Plateau | 74.3% ± 1.2 | −0.2 |
+| PPO | 74.3% ± 0.7 | −0.2 |
+| DQN | 10.0% ± 0.0 | −64.5 |
+
+The value after ± is the standard deviation over the 8 networks.
+
+- **Cosine is best**, and beats the constant rate with all 8 seeds. It is also the most regular.
+- **PPO learned to do almost nothing.** Its multipliers stay close to 1, so it scores like the constant rate.
+- **DQN always fails.** Its networks reach 68% on average, then collapse as the rate keeps rising.
+- Constant, random, plateau and PPO are too close to be ranked with 8 networks.
