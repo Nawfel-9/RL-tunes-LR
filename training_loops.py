@@ -42,7 +42,7 @@ def run_experiment(
     use_new_reward=True,
     early_stopping_patience=10,
     ppo_update_frequency=4,
-    accuracy_target=80.0  # Terminal state when val_acc >= this threshold
+    accuracy_target=None  # If set, the run ends when val_acc >= this threshold
 ):
     """
     Unified training loop supporting RL agents and baseline schedulers.
@@ -60,6 +60,8 @@ def run_experiment(
         use_new_reward: Whether to use new log-based reward (v2) (RL only)
         early_stopping_patience: Stop episode if no improvement for N epochs
         ppo_update_frequency: Update PPO every N episodes (RL only)
+        accuracy_target: Optional validation accuracy (%) that ends a run early.
+            Leave it unset to compare final accuracies between schedulers.
     """
     # Check if using baseline or RL
     is_baseline = baseline_scheduler is not None
@@ -71,15 +73,17 @@ def run_experiment(
         action_history_10_dim = 10 if use_action_history else 0
         state_dim = base_state_dim + action_history_5_dim + action_history_10_dim
     
+    target_label = 'none' if accuracy_target is None else f'{accuracy_target}%'
+
     # Print experiment header
     print(f"\n{'='*80}")
     if is_baseline:
         print(f"BASELINE EXPERIMENT: {baseline_scheduler.upper()} | Model: {model_name}")
-        print(f"Early Stopping: {early_stopping_patience} epochs | Accuracy Target: {accuracy_target}%")
+        print(f"Early Stopping: {early_stopping_patience} epochs | Accuracy Target: {target_label}")
     else:
         print(f"RL EXPERIMENT: {agent_type.upper()} | Model: {model_name} | State Dim: {state_dim}")
         print(f"Action History: {use_action_history} | New Reward: {use_new_reward}")
-        print(f"Early Stopping: {early_stopping_patience} epochs | Accuracy Target: {accuracy_target}% | Episodes: {num_episodes}")
+        print(f"Early Stopping: {early_stopping_patience} epochs | Accuracy Target: {target_label} | Episodes: {num_episodes}")
     print(f"{'='*80}\n")
     
     base_lr = 1e-3
@@ -191,7 +195,8 @@ def run_experiment(
             state_normalized = state_normalizer.normalize(state_raw)
             state = torch.FloatTensor(state_normalized).unsqueeze(0).to(DEVICE)
         
-        train_losses, val_losses, val_accs, rewards, learning_rates = [], [], [], [], []
+        train_losses, val_losses, rewards, learning_rates = [], [], [], []
+        train_accs, val_accs = [], []
         
         # Early stopping tracking
         best_val_loss = val_loss
@@ -303,7 +308,7 @@ def run_experiment(
                 patience_counter += 1
             
             # Check accuracy target (terminal state with bonus reward)
-            if val_acc >= accuracy_target:
+            if accuracy_target is not None and val_acc >= accuracy_target:
                 done = True
                 termination_reason = 'accuracy_target'
                 # Bonus reward for reaching target accuracy (RL only)
@@ -340,6 +345,7 @@ def run_experiment(
             # Update trackers
             train_losses.append(train_loss)
             val_losses.append(val_loss)
+            train_accs.append(train_acc)
             val_accs.append(val_acc)
             rewards.append(reward_val)
             learning_rates.append(current_lr)
@@ -428,7 +434,6 @@ def run_experiment(
             
             # Calculate improvement and gap metrics
             val_acc_improvement = [0] + [val_accs[i] - val_accs[i-1] for i in range(1, len(val_accs))]
-            train_accs = [100 * (1 - tl/2.5) for tl in train_losses]  # Approximate from loss
             generalization_gap = [train_accs[i] - val_accs[i] for i in range(len(val_accs))]
             
             save_metric_plot(

@@ -16,6 +16,28 @@ import numpy as np
 from collections import deque
 
 
+# Valid range of the learning-rate multiplier.
+ACTION_LOW, ACTION_HIGH = 0.5, 1.5
+_EDGE = 1e-4  # Keeps actions off the exact bounds, where log_prob is infinite
+
+
+def squash(raw):
+    """Map an unbounded value to a multiplier in [ACTION_LOW, ACTION_HIGH]."""
+    unit = torch.sigmoid(raw).clamp(_EDGE, 1 - _EDGE)
+    return ACTION_LOW + (ACTION_HIGH - ACTION_LOW) * unit
+
+
+def unsquash(action):
+    """Inverse of squash()."""
+    unit = (action - ACTION_LOW) / (ACTION_HIGH - ACTION_LOW)
+    return torch.logit(unit.clamp(_EDGE, 1 - _EDGE))
+
+
+def log_squash_slope(raw):
+    """log |d squash(raw) / d raw|, the change-of-variables term for log_prob."""
+    return np.log(ACTION_HIGH - ACTION_LOW) + nn.functional.logsigmoid(raw) + nn.functional.logsigmoid(-raw)
+
+
 class ActorCritic(nn.Module):
     """Shared backbone with separate actor and critic heads."""
     
@@ -32,7 +54,8 @@ class ActorCritic(nn.Module):
         
         # Actor head (outputs mean and log_std for Gaussian policy)
         self.actor_mean = nn.Linear(hidden_dim, action_dim)
-        self.actor_log_std = nn.Parameter(torch.zeros(action_dim))  # Learned std
+        # The Gaussian is squashed into the valid range, so mean 0 is a multiplier of 1.0
+        self.actor_log_std = nn.Parameter(torch.full((action_dim,), -0.5))  # Learned std
         
         # Critic head (outputs state value)
         self.critic = nn.Linear(hidden_dim, 1)
@@ -46,6 +69,8 @@ class ActorCritic(nn.Module):
             if isinstance(module, nn.Linear):
                 nn.init.orthogonal_(module.weight, gain=np.sqrt(2))
                 nn.init.constant_(module.bias, 0.0)
+        # Start close to "leave the learning rate unchanged"
+        nn.init.orthogonal_(self.actor_mean.weight, gain=0.01)
     
     def forward(self, state):
         """Forward pass through both actor and critic."""
@@ -65,22 +90,26 @@ class ActorCritic(nn.Module):
         action_mean, action_std, value = self.forward(state)
         
         if deterministic:
-            return action_mean, None, value
+            return squash(action_mean), None, value
         
-        # Sample from Gaussian
-        dist = torch.distributions.Normal(action_mean, action_std)
-        action = dist.sample()
-        log_prob = dist.log_prob(action).sum(dim=-1, keepdim=True)
-        
-        return action, log_prob, value
+        action = squash(torch.distributions.Normal(action_mean, action_std).sample())
+        return action, self._log_prob(action_mean, action_std, action), value
+
+    @staticmethod
+    def _log_prob(action_mean, action_std, action):
+        """Log-density of a multiplier under the squashed Gaussian."""
+        raw = unsquash(action)
+        log_prob = torch.distributions.Normal(action_mean, action_std).log_prob(raw) - log_squash_slope(raw)
+        return log_prob.sum(dim=-1, keepdim=True)
     
     def evaluate_actions(self, state, action):
         """Evaluate log_prob and entropy for given state-action pairs."""
         action_mean, action_std, value = self.forward(state)
         
+        log_prob = self._log_prob(action_mean, action_std, action)
+        # The squashed Gaussian has no closed-form entropy: use a one-sample estimate.
         dist = torch.distributions.Normal(action_mean, action_std)
-        log_prob = dist.log_prob(action).sum(dim=-1, keepdim=True)
-        entropy = dist.entropy().sum(dim=-1, keepdim=True)
+        entropy = (dist.entropy() + log_squash_slope(dist.rsample())).sum(dim=-1, keepdim=True)
         
         return log_prob, entropy, value
 
@@ -179,9 +208,6 @@ class PPOAgent:
         
         with torch.no_grad():
             action, log_prob, value = self.policy.get_action(state, deterministic)
-        
-        # Clamp action to reasonable range [0.5, 1.5] for LR multiplier
-        action = torch.clamp(action, 0.5, 1.5)
         
         self.total_steps += 1
         return action, log_prob, value

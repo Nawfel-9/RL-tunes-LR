@@ -20,7 +20,7 @@ def test_imports():
         )
         from agents import RLAgent, PPOAgent
         from models import SimpleCNN, build_model
-        from training_loops import run_rl_experiment, run_baseline_experiment
+        from training_loops import run_experiment
         print("  ✓ All imports successful")
         return True
     except Exception as e:

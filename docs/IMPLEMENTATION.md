@@ -49,8 +49,8 @@ reward = 0.8 * val_imp_adj + 0.1 * train_imp - 0.2 * gap_pen
 - Unclipped rewards for better value estimation
 
 ### 4. **Continuous Action Space** (Both Agents)
-- **DQN**: Modified to output continuous actions with ε-greedy exploration + Gaussian noise
-- **PPO**: Native continuous actions with learned Gaussian policy
+- **DQN**: Learns Q(s, a) with the multiplier as an input, picks the best of 21 candidates, explores uniformly
+- **PPO**: Native continuous actions with a learned Gaussian squashed into the valid range
 - **Range**: [0.5, 1.5] (LR multipliers)
 - **No Hard LR Clipping**: Removed per user request (only prevents numerical underflow at 1e-8)
 
@@ -71,7 +71,7 @@ reward = 0.8 * val_imp_adj + 0.1 * train_imp - 0.2 * gap_pen
   - PPO: Policy std, entropy
 - **Additional Plots**: Learning rate schedule visualization
 
-### 8. **Unified Training Loop** (`run_rl_experiment`)
+### 8. **Unified Training Loop** (`run_experiment`)
 Single function supporting both DQN and PPO with:
 - Agent selection via `agent_type` parameter
 - Configurable action history
@@ -238,7 +238,7 @@ python main.py \
 |--------|-----|-----|
 | **Learning** | Off-policy | On-policy |
 | **Buffer** | Replay (10k) | Rollout (4 episodes) |
-| **Exploration** | ε-greedy + noise | Learned Gaussian std |
+| **Exploration** | ε-greedy, uniform | Learned Gaussian std |
 | **Action Space** | Adapted continuous | Native continuous |
 | **Sample Efficiency** | High (reuses data) | Moderate (on-policy) |
 | **Stability** | Moderate (replay helps) | High (trust region) |
@@ -266,13 +266,13 @@ python main.py \
 
 ### Check State Dimension
 ```python
-# In run_rl_experiment, printed at start:
+# In run_experiment, printed at start:
 # "State Dim: 22" (with history) or "State Dim: 7" (without)
 ```
 
 ### Monitor Exploration
 - **DQN**: Watch `eps` in progress bar (should decay 0.9 → 0.05)
-- **PPO**: Watch `std` in progress bar (should adapt 0.2 → 0.05)
+- **PPO**: Watch `std` in progress bar (starts near 0.6, measured before squashing)
 
 ### Validate Rewards
 - New reward should be in range [-2, +2] (unbounded)

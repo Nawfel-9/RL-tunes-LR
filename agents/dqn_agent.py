@@ -7,24 +7,32 @@ from collections import namedtuple, deque
 
 Transition = namedtuple('Transition', ('state', 'action', 'reward', 'next_state'))
 
+# Valid range of the learning-rate multiplier.
+ACTION_LOW, ACTION_HIGH = 0.5, 1.5
+
+
 class QNetwork(nn.Module):
+    """
+    Estimates Q-values.
+
+    continuous=True:  Q(s, a), with the multiplier as an extra input and one output.
+    continuous=False: one Q-value per discrete action.
+    """
     def __init__(self, state_dim, action_dim, continuous=True):
         super(QNetwork, self).__init__()
         self.continuous = continuous
-        self.fc1 = nn.Linear(state_dim, 64)
+        self.fc1 = nn.Linear(state_dim + action_dim if continuous else state_dim, 64)
         self.relu1 = nn.ReLU()
         self.fc2 = nn.Linear(64, 32)
         self.relu2 = nn.ReLU()
-        self.fc3 = nn.Linear(32, action_dim)
+        self.fc3 = nn.Linear(32, 1 if continuous else action_dim)
 
-    def forward(self, x):
+    def forward(self, state, action=None):
+        # Center the multiplier so that its scale matches the normalized state.
+        x = torch.cat([state, (action - 1.0) * 2.0], dim=1) if self.continuous else state
         x = self.relu1(self.fc1(x))
         x = self.relu2(self.fc2(x))
-        x = self.fc3(x)
-        if self.continuous:
-            # Output continuous action (LR multiplier) in range [0.5, 1.5]
-            x = torch.sigmoid(x) + 0.5  # Maps to [0.5, 1.5]
-        return x
+        return self.fc3(x)
 
 class ReplayBuffer:
     def __init__(self, capacity):
@@ -41,7 +49,7 @@ class ReplayBuffer:
 
 class RLAgent:
     def __init__(self, state_dim, action_dim=1, replay_capacity=10000, batch_size=128, gamma=0.99, 
-                 eps_start=0.9, eps_end=0.05, eps_decay=1000, device=None, continuous=True):
+                 eps_start=0.9, eps_end=0.05, eps_decay=1000, device=None, continuous=True, action_candidates=21):
         self.state_dim = state_dim
         self.action_dim = action_dim
         self.batch_size = batch_size
@@ -50,8 +58,13 @@ class RLAgent:
         self.eps_end = eps_end
         self.eps_decay = eps_decay
         self.steps_done = 0
+        if continuous and action_dim != 1:
+            raise ValueError("The continuous agent supports a single action (the LR multiplier).")
         self.continuous = continuous
         self.device = device if device is not None else torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+        # Multipliers compared when looking for the best action in a state.
+        self.candidates = torch.linspace(ACTION_LOW, ACTION_HIGH, action_candidates, device=self.device)
 
         self.policy_net = QNetwork(state_dim, action_dim, continuous=continuous).to(self.device)
         self.target_net = QNetwork(state_dim, action_dim, continuous=continuous).to(self.device)
@@ -60,6 +73,15 @@ class RLAgent:
 
         self.optimizer = optim.Adam(self.policy_net.parameters(), lr=1e-4)
         self.memory = ReplayBuffer(replay_capacity)
+
+    def _best_action(self, net, states):
+        """Return the best candidate multiplier and its Q-value for each state."""
+        count = len(self.candidates)
+        repeated = states.repeat_interleave(count, dim=0)
+        actions = self.candidates.repeat(len(states)).unsqueeze(1)
+        q_values = net(repeated, actions).view(len(states), count)
+        best_q, best_index = q_values.max(dim=1)
+        return self.candidates[best_index].unsqueeze(1), best_q
 
     def act(self, state):
         """Select action using epsilon-greedy policy."""
@@ -71,18 +93,11 @@ class RLAgent:
         if self.continuous:
             # Continuous action space
             if random.random() > eps_threshold:
-                # Exploit: use network's output
+                # Exploit: take the multiplier with the highest Q-value
                 with torch.no_grad():
-                    action = self.policy_net(state)
-            else:
-                # Explore: add noise to network output
-                with torch.no_grad():
-                    action = self.policy_net(state)
-                noise = torch.randn_like(action) * 0.1  # Gaussian noise
-                action = action + noise
-                action = torch.clamp(action, 0.5, 1.5)  # Clamp to valid range
-            
-            return action
+                    return self._best_action(self.policy_net, state)[0]
+            # Explore: any multiplier in the valid range
+            return torch.empty((len(state), 1), device=self.device).uniform_(ACTION_LOW, ACTION_HIGH)
         else:
             # Discrete action space (legacy)
             if random.random() > eps_threshold:
@@ -98,39 +113,29 @@ class RLAgent:
         batch = Transition(*zip(*transitions))
 
         non_final_mask = torch.tensor(tuple(map(lambda s: s is not None, batch.next_state)), dtype=torch.bool, device=self.device)
-        non_final_next_states = torch.cat([s for s in batch.next_state if s is not None])
+        next_states = [s for s in batch.next_state if s is not None]
 
         state_batch = torch.cat(batch.state)
         action_batch = torch.cat(batch.action)
         reward_batch = torch.cat(batch.reward)
 
+        # Q-values of the actions that were actually taken, shape (batch,)
         if self.continuous:
-            # For continuous actions, use the action directly as input to compute Q(s, a)
-            # We'll use a simple MSE loss between predicted and target Q-values
-            state_action_values = self.policy_net(state_batch)  # Output is the action (which is Q-value proxy)
-            
-            next_state_values = torch.zeros(self.batch_size, device=self.device)
-            with torch.no_grad():
-                if len(non_final_next_states) > 0:
-                    next_actions = self.target_net(non_final_next_states)
-                    # Use the action magnitude as Q-value approximation
-                    next_state_values[non_final_mask] = next_actions.squeeze()
-            
-            expected_state_action_values = (next_state_values.unsqueeze(1) * self.gamma) + reward_batch
-            
-            criterion = nn.SmoothL1Loss()
-            loss = criterion(state_action_values, expected_state_action_values)
+            q_taken = self.policy_net(state_batch, action_batch).squeeze(1)
         else:
-            # Discrete action space (legacy)
-            state_action_values = self.policy_net(state_batch).gather(1, action_batch)
-            
-            next_state_values = torch.zeros(self.batch_size, device=self.device)
-            next_state_values[non_final_mask] = self.target_net(non_final_next_states).max(1)[0].detach()
-            
-            expected_state_action_values = (next_state_values * self.gamma) + reward_batch
-            
-            criterion = nn.SmoothL1Loss()
-            loss = criterion(state_action_values, expected_state_action_values.unsqueeze(1))
+            q_taken = self.policy_net(state_batch).gather(1, action_batch).squeeze(1)
+
+        next_q = torch.zeros(self.batch_size, device=self.device)
+        if next_states:
+            next_states = torch.cat(next_states)
+            with torch.no_grad():
+                if self.continuous:
+                    next_q[non_final_mask] = self._best_action(self.target_net, next_states)[1]
+                else:
+                    next_q[non_final_mask] = self.target_net(next_states).max(1)[0]
+
+        target = reward_batch.view(-1) + self.gamma * next_q
+        loss = nn.functional.smooth_l1_loss(q_taken, target)
 
         self.optimizer.zero_grad()
         loss.backward()

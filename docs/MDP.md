@@ -294,7 +294,11 @@ Where:
 - `patience_counter` increments each epoch without validation loss improvement
 - Default: `patience_threshold = 20`
 
-**Terminal Reward**: No special terminal reward (standard reward at final step).
+**3. Accuracy Target Reached** (optional, off by default)
+
+Set with `--accuracy_target`. The agent receives a bonus of 1.0 at that step. Leave it off when comparing final accuracies, because it ends every run, baselines included, at the same accuracy.
+
+**Terminal Reward**: Apart from that bonus, no special terminal reward (standard reward at final step).
 
 **Episode Reset**: After termination, agent retains learned policy but CNN is reinitialized for next episode.
 
@@ -316,25 +320,19 @@ Where Q_θ is a neural network with parameters θ.
 
 **Architecture**:
 ```
-Input: s ∈ ℝ⁷ or ℝ²²
+Input: (s, a), with s ∈ ℝ⁷ or ℝ²² and a ∈ [0.5, 1.5]
 Hidden: 64 → ReLU → 32 → ReLU
-Output: a ∈ [0.5, 1.5]
+Output: Q(s, a), one value
 ```
 
-**Action Selection** (continuous adaptation):
+**Greedy Policy** (exploitation): the best of 21 evenly spaced multipliers.
 ```
-a = σ(Q_θ(s)) × 1.0 + 0.5 + N(0, ε)
+π*(s) = argmax_a Q_θ(s, a),  a ∈ {0.50, 0.55, ..., 1.50}
 ```
 
-Where:
-- σ: Sigmoid activation → [0, 1]
-- Scale to [0.5, 1.5]
-- N(0, ε): Gaussian noise for exploration
-- ε decays: ε(t) = ε_end + (ε_start - ε_end) × exp(-t/decay)
-
-**Greedy Policy** (exploitation):
+**Exploration**: with probability ε, a multiplier drawn uniformly from [0.5, 1.5].
 ```
-π*(s) = argmax_a Q_θ(s, a) = σ(Q_θ(s)) × 1.0 + 0.5
+ε(t) = ε_end + (ε_start - ε_end) × exp(-t/decay)
 ```
 
 ### PPO Policy (Actor-Critic)
@@ -353,9 +351,9 @@ Actor Head: → 1 (mean μ)
 
 **Action Distribution**:
 ```
-π_θ(a|s) = N(μ_θ(s), σ_θ(s)²)
-a ~ π_θ(·|s) = μ_θ(s) + σ_θ(s) × ε, ε ~ N(0, 1)
-a_clipped = clip(a, 0.5, 1.5)
+z = μ_θ(s) + σ_θ × ε, ε ~ N(0, 1)
+a = 0.5 + sigmoid(z)                       (always inside [0.5, 1.5])
+log π_θ(a|s) = log N(z; μ_θ(s), σ_θ²) - log |da/dz|
 ```
 
 **Critic Architecture**:
@@ -486,7 +484,7 @@ This horizon is appropriate for:
 ### Exploration vs Exploitation
 
 **DQN**:
-- ε-greedy with Gaussian noise
+- ε-greedy with uniform random multipliers
 - ε decays from 0.9 to 0.05 over 1000 steps
 - Balances exploration early, exploitation late
 

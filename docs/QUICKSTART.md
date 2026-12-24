@@ -178,7 +178,7 @@ python main.py --experiment rl --agent ppo --batch_size 64 --num_workers 0
 
 ### Issue: LR exploding/vanishing
 **Note**: LR clipping removed per design. If problematic:
-1. Reduce action range in `ppo_agent.py` line 167: `torch.clamp(action, 0.8, 1.2)`
+1. Reduce the action range: set `ACTION_LOW, ACTION_HIGH` in `agents/ppo_agent.py` and `agents/dqn_agent.py`, for example to `0.8, 1.2`
 2. Or re-enable clipping in `training_loops.py` line 250: `new_lr = np.clip(new_lr, 1e-6, 1e-2)`
 
 ---

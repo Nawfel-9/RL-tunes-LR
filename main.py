@@ -26,7 +26,8 @@ def main():
     parser.add_argument('--use_old_reward', action='store_true', help='Use legacy reward function instead of new log-based reward')
     parser.add_argument('--early_stopping_patience', type=int, default=20, help='Early stopping patience (epochs)')
     parser.add_argument('--ppo_update_freq', type=int, default=4, help='PPO update frequency (episodes)')
-    parser.add_argument('--accuracy_target', type=float, default=80.0, help='Target validation accuracy for terminal state (%%)')
+    parser.add_argument('--accuracy_target', type=float, default=None,
+                        help='End a run once validation accuracy (%%) reaches this value (default: off)')
 
     args = parser.parse_args()
 

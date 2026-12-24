@@ -99,7 +99,7 @@ The system models learning rate scheduling as a Markov Decision Process (MDP):
 
 **Multiple CNN Architectures**
 - SimpleCNN: Lightweight 2-layer CNN for fast experiments
-- ResNet18: Pretrained backbone with good accuracy/speed balance
+- ResNet18: Good accuracy/speed balance (trained from scratch)
 - ResNet50: Deep architecture for best accuracy
 
 **Flexible Configuration**
@@ -310,6 +310,7 @@ Available baselines: `steplr`, `cosine`, `plateau`
 - `--early_stopping_patience`: Early stopping patience in epochs (default: 20)
 - `--ppo_update_freq`: PPO policy update frequency in episodes (default: 4)
 - `--no_action_history`: Disable action history (7D state)
+- `--accuracy_target`: End a run once validation accuracy (%) reaches this value (default: off). Leave it off for comparisons
 - `--use_old_reward`: Use legacy reward function
 
 **Model & Data Configuration**
@@ -336,7 +337,7 @@ Available baselines: `steplr`, `cosine`, `plateau`
 - Mini-batch size: 64
 
 **DQN Agent**
-- Learning rate: 1e-3
+- Learning rate: 1e-4
 - Discount factor (gamma): 0.99
 - Epsilon start: 0.9
 - Epsilon end: 0.05
@@ -354,8 +355,8 @@ Available baselines: `steplr`, `cosine`, `plateau`
 
 - **models/**: CNN architectures for CIFAR classification
   - `cnn_model.py`: Simple 2-layer CNN
-  - `resnet18_model.py`: ResNet-18 with pretrained backbone
-  - `resnet50_model.py`: ResNet-50 with pretrained backbone
+  - `resnet18_model.py`: ResNet-18, randomly initialized
+  - `resnet50_model.py`: ResNet-50, randomly initialized
 
 - **utils/**: Utility functions and classes
   - `data_loader.py`: CIFAR-10/100 data loading with train/val split
