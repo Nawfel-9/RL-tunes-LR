@@ -10,7 +10,7 @@ You need Python 3.10 or newer. An NVIDIA card is strongly recommended.
 ```bash
 git clone https://github.com/Nawfel-9/RL-tunes-LR
 cd RL-tunes-LR
-pip install torch torchvision numpy matplotlib tqdm pytest
+pip install torch torchvision numpy matplotlib pytest
 python -m pytest tests
 ```
 
@@ -19,22 +19,19 @@ CIFAR-10 (170 MB) is downloaded into `data/` the first time you run `main.py`.
 ## One experiment
 
 ```bash
-python main.py --experiment rl --agent ppo --model simple_cnn --num_episodes 20 --num_epochs 20
-python main.py --experiment cosine --model simple_cnn --num_epochs 20
+python main.py ppo --network simple_cnn --episodes 20 --epochs 20
+python main.py cosine --network simple_cnn --epochs 20
 ```
 
-`--experiment` accepts `rl`, `steplr`, `cosine`, `plateau` or `all`. The curves are saved in `results/`.
+The first word is `dqn`, `ppo`, `constant`, `steplr`, `cosine` or `plateau`. The curves are saved in `results/`.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--agent` | `dqn` | `dqn` or `ppo` |
-| `--model` | `resnet18` | `simple_cnn`, `resnet18` or `resnet50` |
+| `--network` | `simple_cnn` | or `resnet18`, `resnet50` |
 | `--dataset` | `cifar10` | or `cifar100` |
-| `--num_episodes` | 50 | networks trained to teach the agent |
-| `--num_epochs` | 100 | length of each training |
-| `--early_stopping_patience` | 20 | epochs without progress before stopping |
-| `--ppo_update_freq` | 4 | episodes between two PPO updates |
-| `--no_action_history` | off | 7 numbers instead of 22 |
+| `--episodes` | 50 | networks trained to teach the agent |
+| `--epochs` | 20 | maximum length of each training |
+| `--patience` | 10 | epochs without progress before stopping |
 
 ## The comparison of this report
 
@@ -46,4 +43,4 @@ python experiments/compare.py summary
 python docs/evaluation/evaluate.py
 ```
 
-This script expects CIFAR-10 in `data/` and keeps it in GPU memory. On an RTX 5060 Ti, training both agents at the same time took about 30 minutes. `test --only ppo dqn` tests a part of the schedules, to split the work.
+On an RTX 5060 Ti, training both agents at the same time took about 30 minutes. `test --only ppo dqn` tests a part of the schedules, to split the work.

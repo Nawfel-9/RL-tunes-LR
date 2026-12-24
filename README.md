@@ -34,9 +34,9 @@ You need Python 3.10 or newer, and preferably an NVIDIA card.
 ```bash
 git clone https://github.com/Nawfel-9/RL-tunes-LR
 cd RL-tunes-LR
-pip install torch torchvision numpy matplotlib tqdm pytest
+pip install torch torchvision numpy matplotlib pytest
 python -m pytest tests
-python main.py --experiment rl --agent ppo --model simple_cnn --num_episodes 20 --num_epochs 20
+python main.py ppo --network simple_cnn --episodes 20 --epochs 20
 ```
 
 CIFAR-10 is downloaded on the first run of `main.py`. To repeat the table above, see [the comparison](https://nawfel-9.github.io/RL-tunes-LR/guide/install/#the-comparison-of-this-report).
@@ -46,17 +46,18 @@ CIFAR-10 is downloaded on the first run of `main.py`. To repeat the table above,
 | Path | Content |
 |---|---|
 | `main.py` | command line |
-| `training_loops.py` | one episode: train, observe, choose, reward |
+| `training.py` | one episode: a complete training of a network |
+| `policies.py` | who chooses the learning rate: a schedule or an agent |
+| `environment.py` | what the agent sees, how it is rewarded |
 | `agents/` | DQN and PPO |
-| `models/` | small CNN, ResNet-18, ResNet-50 |
-| `utils/` | data, state, reward, plots |
+| `networks.py`, `cifar.py` | small CNN, ResNet-18, ResNet-50, and the images |
 | `experiments/compare.py` | the comparison above |
 | `docs/` | source of the report and developer notes |
 
 ## Documentation
 
 - **[Project report](https://nawfel-9.github.io/RL-tunes-LR/)**, in English and [French](https://nawfel-9.github.io/RL-tunes-LR/fr/): method, figures, measured results and limits.
-- Developer notes: [formal definition](docs/MDP.md), [architecture](docs/ARCHITECTURE.md), [implementation](docs/IMPLEMENTATION.md), [quick start](docs/QUICKSTART.md).
+- Developer notes: [architecture and formal definition](docs/ARCHITECTURE.md).
 
 ## Author
 

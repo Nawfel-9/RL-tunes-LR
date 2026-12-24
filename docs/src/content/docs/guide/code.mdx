@@ -6,13 +6,14 @@ description: Where each part of the project is.
 | Path | Content |
 |---|---|
 | `main.py` | command line |
-| `training_loops.py` | one episode: train, observe, choose, reward |
+| `training.py` | one episode: a complete training of a network |
+| `policies.py` | who chooses the learning rate: a schedule or an agent |
+| `environment.py` | what the agent sees, how it is rewarded |
 | `agents/` | DQN and PPO |
-| `models/` | the networks being trained: a small CNN, ResNet-18, ResNet-50 |
-| `utils/state_utils.py`, `utils/reward_utils.py` | what the agent sees, how it is rewarded |
+| `networks.py`, `cifar.py` | the networks being trained, and the images |
 | `experiments/compare.py` | the comparison of this report |
 | `tests/` | automatic tests, without a dataset |
 
-To change the reward, edit `calculate_reward_v2` in `utils/reward_utils.py`. To add an agent, write a class with an `act(state, greedy)` method like those in `agents/`.
+To change the reward, edit `Observer.reward` in `environment.py`. To add an agent, write a class with the same methods as those in `agents/`.
 
-Detailed notes are in the repository: [formal definition of the problem](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/MDP.md), [architecture](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/ARCHITECTURE.md), [implementation](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/IMPLEMENTATION.md).
+The [notes for developers](https://github.com/Nawfel-9/RL-tunes-LR/blob/main/docs/ARCHITECTURE.md) give the exact definition of the state, the action and the reward.

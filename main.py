@@ -1,110 +1,70 @@
-"""Main entry point for RL-tunes-LR experiments."""
+"""Trains an image classifier while an agent or a standard schedule chooses the learning rate.
 
-import os
-os.environ['KMP_DUPLICATE_LIB_OK'] = 'TRUE'
-
+    python main.py ppo --network simple_cnn --episodes 20 --epochs 20
+    python main.py cosine --epochs 100
+"""
 import argparse
-from utils import get_cifar_loaders
-from training_loops import run_experiment
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+
+from agents import AGENTS
+from cifar import load_data
+from environment import STATE_SIZE
+from networks import NETWORKS
+from policies import SCHEDULES, AgentPolicy, Schedule
+from training import DEVICE, run_episode
+
+RESULTS = Path(__file__).resolve().parent / "results"
+
+
+def save_plot(history, title, path):
+    figure, (losses, accuracies, rate) = plt.subplots(1, 3, figsize=(15, 4), layout="tight")
+    epochs = range(1, len(history["val_loss"]) + 1)
+    for axes, name in ((losses, "loss"), (accuracies, "acc")):
+        axes.plot(epochs, history[f"train_{name}"], label="Training")
+        axes.plot(epochs, history[f"val_{name}"], label="Validation")
+        axes.legend()
+    losses.set_title("Loss")
+    accuracies.set_title("Accuracy (%)")
+    rate.semilogy(epochs, history["learning_rate"])
+    rate.set_title("Learning rate")
+    figure.suptitle(title)
+    path.parent.mkdir(exist_ok=True)
+    figure.savefig(path)
+    plt.close(figure)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="RL-tunes-LR: An Adaptive Learning Rate Scheduler")
-    parser.add_argument('--experiment', type=str, required=True, choices=['rl', 'steplr', 'cosine', 'plateau', 'all'],
-                        help='The type of experiment to run.')
-    parser.add_argument('--agent', type=str, default='dqn', choices=['dqn', 'ppo'],
-                        help='RL agent type (for --experiment rl)')
-    parser.add_argument('--batch_size', type=int, default=128, help='Batch size for training.')
-    parser.add_argument('--num_workers', type=int, default=4, help='Number of DataLoader worker processes.')
-    parser.add_argument('--pin_memory', action='store_true', help='Enable pinned memory for faster host-to-device copies.')
-    parser.add_argument('--prefetch_factor', type=int, default=2, help='Number of batches prefetched by each worker.')
-    parser.add_argument('--num_epochs', type=int, default=100, help='Number of epochs per training run.')
-    parser.add_argument('--num_episodes', type=int, default=50, help='Number of meta-learning episodes for RL agent.')
-    parser.add_argument('--model', type=str, default='resnet18', choices=['simple_cnn', 'resnet18', 'resnet50'], help='Model architecture to use.')
-    parser.add_argument('--dataset', type=str, default='cifar10', choices=['cifar10', 'cifar100'], help='Dataset to train on.')
-    parser.add_argument('--no_action_history', action='store_true', help='Disable action history in state (reduces state dim)')
-    parser.add_argument('--use_old_reward', action='store_true', help='Use legacy reward function instead of new log-based reward')
-    parser.add_argument('--early_stopping_patience', type=int, default=20, help='Early stopping patience (epochs)')
-    parser.add_argument('--ppo_update_freq', type=int, default=4, help='PPO update frequency (episodes)')
-    parser.add_argument('--accuracy_target', type=float, default=None,
-                        help='End a run once validation accuracy (%%) reaches this value (default: off)')
-
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("policy", choices=[*AGENTS, *SCHEDULES], help="who chooses the learning rate")
+    parser.add_argument("--network", choices=NETWORKS, default="simple_cnn")
+    parser.add_argument("--dataset", choices=["cifar10", "cifar100"], default="cifar10")
+    parser.add_argument("--episodes", type=int, default=50, help="training runs from which an agent learns")
+    parser.add_argument("--epochs", type=int, default=20, help="maximum length of a run")
+    parser.add_argument("--patience", type=int, default=10, help="epochs without progress before a run stops")
+    parser.add_argument("--accuracy-target", type=float, help="validation accuracy (%%) that ends a run")
+    parser.add_argument("--batch-size", type=int, default=128)
     args = parser.parse_args()
 
-    # Get data loaders
-    train_loader, val_loader = get_cifar_loaders(
-        batch_size=args.batch_size,
-        num_workers=args.num_workers,
-        pin_memory=args.pin_memory,
-        prefetch_factor=args.prefetch_factor,
-        dataset=args.dataset
-    )
-
-    num_classes = 100 if args.dataset == 'cifar100' else 10
-
-    if args.experiment == 'rl':
-        run_experiment(
-            train_loader,
-            val_loader,
-            num_episodes=args.num_episodes,
-            num_epochs=args.num_epochs,
-            model_name=args.model,
-            num_classes=num_classes,
-            agent_type=args.agent,
-            baseline_scheduler=None,  # RL mode
-            use_action_history=not args.no_action_history,
-            use_new_reward=not args.use_old_reward,
-            early_stopping_patience=args.early_stopping_patience,
-            ppo_update_frequency=args.ppo_update_freq,
-            accuracy_target=args.accuracy_target
-        )
-    elif args.experiment == 'all':
-        baseline_order = ['steplr', 'cosine', 'plateau']
-        for scheduler in baseline_order:
-            print(f"\n=== Running {scheduler} baseline ===")
-            run_experiment(
-                train_loader,
-                val_loader,
-                num_episodes=args.num_episodes,
-                num_epochs=args.num_epochs,
-                model_name=args.model,
-                num_classes=num_classes,
-                agent_type='dqn',  # Not used for baseline
-                baseline_scheduler=scheduler,  # Baseline mode
-                early_stopping_patience=args.early_stopping_patience,
-                accuracy_target=args.accuracy_target
-            )
-
-        print(f"\n=== Running RL experiment with {args.agent.upper()} after baselines ===")
-        run_experiment(
-            train_loader,
-            val_loader,
-            num_episodes=args.num_episodes,
-            num_epochs=args.num_epochs,
-            model_name=args.model,
-            num_classes=num_classes,
-            agent_type=args.agent,
-            baseline_scheduler=None,  # RL mode
-            use_action_history=not args.no_action_history,
-            use_new_reward=not args.use_old_reward,
-            early_stopping_patience=args.early_stopping_patience,
-            ppo_update_frequency=args.ppo_update_freq,
-            accuracy_target=args.accuracy_target
-        )
+    loaders = load_data(DEVICE, args.dataset, args.batch_size)
+    if args.policy in AGENTS:
+        policy, episodes = AgentPolicy(AGENTS[args.policy](STATE_SIZE, DEVICE)), args.episodes
     else:
-        # Running single baseline experiment
-        run_experiment(
-            train_loader,
-            val_loader,
-            num_episodes=args.num_episodes,
-            num_epochs=args.num_epochs,
-            model_name=args.model,
-            num_classes=num_classes,
-            agent_type='dqn',  # Not used for baseline
-            baseline_scheduler=args.experiment,  # steplr, cosine, or plateau
-            early_stopping_patience=args.early_stopping_patience,
-            accuracy_target=args.accuracy_target
-        )
+        policy, episodes = Schedule(args.policy), 1  # a schedule has nothing to learn
 
-if __name__ == '__main__':
+    for episode in range(1, episodes + 1):
+        history = run_episode(
+            policy, loaders, args.epochs, args.network, 10 if args.dataset == "cifar10" else 100,
+            args.patience, args.accuracy_target,
+        )
+        print(f"Run {episode}/{episodes}: {len(history['val_loss'])} epochs, "
+              f"validation {history['val_acc'][-1]:.2f}%, test {history['test_acc']:.2f}%, "
+              f"final learning rate {history['learning_rate'][-1]:.1e}, reward {sum(history['reward']):.3f}", flush=True)
+        if episode % 10 == 0 or episode == episodes:
+            name = f"{args.policy}_{args.network}_{episode}"
+            save_plot(history, f"{args.policy}, {args.network}, run {episode}", RESULTS / f"{name}.png")
+
+
+if __name__ == "__main__":
     main()

@@ -9,13 +9,10 @@
 trains fresh networks with every schedule, using new random seeds. Networks are scored
 on the CIFAR-10 test images, which neither the agents nor the schedules ever see.
 
-CIFAR-10 is expected in data/ and is kept in GPU memory, which makes an epoch much
-faster than with the DataLoader of main.py.
+CIFAR-10 is downloaded to data/ on the first run.
 """
 
 import argparse
-import contextlib
-import io
 import json
 import random
 import sys
@@ -24,59 +21,27 @@ from pathlib import Path
 
 import numpy as np
 import torch
-from torchvision import datasets
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from training_loops import DEVICE, run_experiment
+from agents import AGENTS
+from cifar import load_data
+from environment import STATE_SIZE
+from policies import SCHEDULES, AgentPolicy, Schedule
+from training import DEVICE, run_episode
 
 OUT = ROOT / "experiments" / "results"
-SCHEDULES = ["constant", "steplr", "cosine", "plateau"]
-POLICIES = ["random", "dqn", "ppo"]
-
-
-class GpuBatches:
-    """Images held on the GPU, normalised like utils.get_cifar_loaders."""
-
-    def __init__(self, images, labels, batch_size=128, shuffle=False):
-        x = torch.as_tensor(images).permute(0, 3, 1, 2).float().div(255).sub(0.5).div(0.5)
-        self.x, self.y = x.to(DEVICE), torch.as_tensor(labels).to(DEVICE)
-        self.batch_size, self.shuffle = batch_size, shuffle
-
-    def __len__(self):
-        return -(-len(self.x) // self.batch_size)
-
-    def __iter__(self):
-        n = len(self.x)
-        order = torch.randperm(n, device=DEVICE) if self.shuffle else torch.arange(n, device=DEVICE)
-        for index in order.split(self.batch_size):
-            yield self.x[index], self.y[index]
-
-
-def load_data():
-    """40,000 images for training, 10,000 for validation, 10,000 for the final score."""
-    train = datasets.CIFAR10(ROOT / "data", train=True)
-    test = datasets.CIFAR10(ROOT / "data", train=False)
-    order = np.random.default_rng(0).permutation(len(train.data))
-    labels = np.array(train.targets)
-    a, b = order[:40000], order[40000:]
-    return (
-        GpuBatches(train.data[a], labels[a], shuffle=True),
-        GpuBatches(train.data[b], labels[b]),
-        GpuBatches(test.data, np.array(test.targets)),
-    )
+POLICIES = ["random", *AGENTS]
 
 
 class RandomAgent:
     """Draws every multiplier at random. Shows what learning adds."""
 
-    # Read by the progress bar: this agent always explores.
-    eps_start = eps_end = eps_decay = 1.0
-    steps_done = 0
+    device = DEVICE
 
-    def act(self, state, greedy=False):
-        return torch.empty((1, 1)).uniform_(0.5, 1.5)
+    def act(self, state, explore=False):
+        return torch.empty((1, 1)).uniform_(0.5, 1.5), None
 
 
 def seed_everything(seed):
@@ -85,61 +50,42 @@ def seed_everything(seed):
     torch.manual_seed(seed)
 
 
-def run(loaders, epochs, **kwargs):
-    train, val, test = loaders
-    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-        return run_experiment(
-            train, val, num_epochs=epochs, model_name="simple_cnn", early_stopping_patience=10,
-            save_plots=False, test_loader=test, **kwargs,
-        )
-
-
 def train_agent(name, episodes, epochs):
     seed_everything(1)
-    loaders = load_data()
-    result = {"agent": None, "state_normalizer": None}
+    loaders = load_data(DEVICE)
+    policy = AgentPolicy(AGENTS[name](STATE_SIZE, DEVICE))
     log, start = [], time.time()
-    # Four episodes per call: PPO updates once per call, DQN after every epoch.
-    for first in range(0, episodes, 4):
-        result = run(
-            loaders, epochs, num_episodes=4, agent_type=name, ppo_update_frequency=4,
-            agent=result["agent"], state_normalizer=result["state_normalizer"],
-        )
-        log += [
-            {"reward": sum(e["reward"]), "val_acc": e["val_acc"][-1], "learning_rate": e["learning_rate"]}
-            for e in result["episodes"]
-        ]
-        done = len(log)
-        print(f"{name} {done}/{episodes} reward {np.mean([e['reward'] for e in log[-4:]]):.3f} "
-              f"val {np.mean([e['val_acc'] for e in log[-4:]]):.2f}% {time.time() - start:.0f}s", flush=True)
-        OUT.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    for episode in range(1, episodes + 1):
+        run = run_episode(policy, loaders, epochs)
+        log.append({"reward": sum(run["reward"]), "val_acc": run["val_acc"][-1], "learning_rate": run["learning_rate"]})
+        print(f"{name} {episode}/{episodes} reward {log[-1]['reward']:.3f} "
+              f"validation {log[-1]['val_acc']:.2f}% {time.time() - start:.0f}s", flush=True)
         (OUT / f"train_{name}.json").write_text(json.dumps(log))
-        torch.save({"agent": result["agent"], "normalizer": result["state_normalizer"]}, OUT / f"{name}.pt")
+        torch.save({"agent": policy.agent, "normalizer": policy.normalizer}, OUT / f"{name}.pt")
+
+
+def frozen_policy(name):
+    if name in SCHEDULES:
+        return Schedule(name)
+    saved = torch.load(OUT / f"{'dqn' if name == 'random' else name}.pt", weights_only=False)
+    return AgentPolicy(RandomAgent() if name == "random" else saved["agent"], saved["normalizer"], learn=False)
 
 
 def test(seeds, epochs, names):
-    loaders = load_data()
-    runs = {}
+    loaders = load_data(DEVICE)
     (OUT / "test").mkdir(parents=True, exist_ok=True)
     for name in names:
-        if name in SCHEDULES:
-            kwargs = {"baseline_scheduler": name}
-        elif name == "random":
-            saved = torch.load(OUT / "dqn.pt", weights_only=False)
-            kwargs = {"agent": RandomAgent(), "state_normalizer": saved["normalizer"], "learn": False}
-        else:
-            saved = torch.load(OUT / f"{name}.pt", weights_only=False)
-            kwargs = {"agent": saved["agent"], "state_normalizer": saved["normalizer"], "learn": False, "agent_type": name}
-        runs[name] = []
+        policy, runs = frozen_policy(name), []
         for seed in range(100, 100 + seeds):
             seed_everything(seed)
-            runs[name] += run(loaders, epochs, num_episodes=1, **kwargs)["episodes"]
-        print(name, [round(r["test_acc"], 2) for r in runs[name]], flush=True)
-        (OUT / "test" / f"{name}.json").write_text(json.dumps(runs[name]))
+            runs.append(run_episode(policy, loaders, epochs))
+        print(name, [round(run["test_acc"], 2) for run in runs], flush=True)
+        (OUT / "test" / f"{name}.json").write_text(json.dumps(runs))
 
 
 def summary():
-    files = {name: OUT / "test" / f"{name}.json" for name in SCHEDULES + POLICIES}
+    files = {name: OUT / "test" / f"{name}.json" for name in [*SCHEDULES, *POLICIES]}
     runs = {name: json.loads(path.read_text()) for name, path in files.items() if path.exists()}
     print(f"{'schedule':10} {'test accuracy':>16} {'best val loss':>14} {'epochs':>7} {'final LR':>10}")
     for name, group in runs.items():
@@ -153,11 +99,11 @@ def summary():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=["train", "test", "summary"])
-    parser.add_argument("--agent", choices=["ppo", "dqn"], default="ppo")
+    parser.add_argument("--agent", choices=AGENTS, default="ppo")
     parser.add_argument("--episodes", type=int, default=60)
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--seeds", type=int, default=8)
-    parser.add_argument("--only", nargs="+", choices=SCHEDULES + POLICIES, default=SCHEDULES + POLICIES,
+    parser.add_argument("--only", nargs="+", choices=[*SCHEDULES, *POLICIES], default=[*SCHEDULES, *POLICIES],
                         help="schedules to test, to split the work between processes")
     args = parser.parse_args()
     if args.step == "train":

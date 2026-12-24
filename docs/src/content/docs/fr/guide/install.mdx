@@ -10,7 +10,7 @@ Il faut Python 3.10 ou plus récent. Une carte NVIDIA est vivement recommandée.
 ```bash
 git clone https://github.com/Nawfel-9/RL-tunes-LR
 cd RL-tunes-LR
-pip install torch torchvision numpy matplotlib tqdm pytest
+pip install torch torchvision numpy matplotlib pytest
 python -m pytest tests
 ```
 
@@ -19,22 +19,19 @@ CIFAR-10 (170 Mo) est téléchargé dans `data/` au premier lancement de `main.p
 ## Une expérience
 
 ```bash
-python main.py --experiment rl --agent ppo --model simple_cnn --num_episodes 20 --num_epochs 20
-python main.py --experiment cosine --model simple_cnn --num_epochs 20
+python main.py ppo --network simple_cnn --episodes 20 --epochs 20
+python main.py cosine --network simple_cnn --epochs 20
 ```
 
-`--experiment` accepte `rl`, `steplr`, `cosine`, `plateau` ou `all`. Les courbes sont enregistrées dans `results/`.
+Le premier mot est `dqn`, `ppo`, `constant`, `steplr`, `cosine` ou `plateau`. Les courbes sont enregistrées dans `results/`.
 
 | Option | Défaut | Rôle |
 |---|---|---|
-| `--agent` | `dqn` | `dqn` ou `ppo` |
-| `--model` | `resnet18` | `simple_cnn`, `resnet18` ou `resnet50` |
+| `--network` | `simple_cnn` | ou `resnet18`, `resnet50` |
 | `--dataset` | `cifar10` | ou `cifar100` |
-| `--num_episodes` | 50 | réseaux entraînés pour former l’agent |
-| `--num_epochs` | 100 | durée de chaque entraînement |
-| `--early_stopping_patience` | 20 | époques sans progrès avant l’arrêt |
-| `--ppo_update_freq` | 4 | épisodes entre deux mises à jour de PPO |
-| `--no_action_history` | non | 7 nombres au lieu de 22 |
+| `--episodes` | 50 | réseaux entraînés pour former l’agent |
+| `--epochs` | 20 | durée maximale de chaque entraînement |
+| `--patience` | 10 | époques sans progrès avant l’arrêt |
 
 ## La comparaison de ce rapport
 
@@ -46,4 +43,4 @@ python experiments/compare.py summary
 python docs/evaluation/evaluate.py
 ```
 
-Ce script attend CIFAR-10 dans `data/` et le garde dans la mémoire de la carte graphique. Sur une RTX 5060 Ti, l’entraînement des deux agents en même temps a pris environ 30 minutes. `test --only ppo dqn` ne teste qu’une partie des méthodes, pour répartir le travail.
+Sur une RTX 5060 Ti, l’entraînement des deux agents en même temps a pris environ 30 minutes. `test --only ppo dqn` ne teste qu’une partie des méthodes, pour répartir le travail.
